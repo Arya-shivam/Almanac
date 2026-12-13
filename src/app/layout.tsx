@@ -20,7 +20,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const jar = await cookies();
   const scheme = parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value);
   return (
-    <html lang="en" data-theme={scheme} className={`${fontVariables} h-full antialiased`}>
+    <html
+      lang="en"
+      data-theme={scheme}
+      className={`${fontVariables} ${scheme === "dark" ? "dark " : ""}h-full antialiased`}
+    >
       <body className="min-h-full">
         {children}
         <Toaster />

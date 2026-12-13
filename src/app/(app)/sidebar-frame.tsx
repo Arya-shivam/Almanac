@@ -1,10 +1,10 @@
 "use client";
 
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { RiSidebarFoldLine, RiSidebarUnfoldLine } from "@remixicon/react";
 import { createContext, use, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { cn } from "@/lib/cn";
 import { rememberPreference, SIDEBAR_COOKIE } from "@/lib/ui-preferences";
+import { cx } from "@/utils/cx";
 
 const CollapsedContext = createContext<{ collapsed: boolean; expand: () => void }>({ collapsed: false, expand: () => {} });
 
@@ -51,26 +51,26 @@ export function SidebarFrame({
     rememberPreference(SIDEBAR_COOKIE, next ? "collapsed" : "expanded");
   };
   const toggle = () => change(!collapsed);
-  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const Icon = collapsed ? RiSidebarUnfoldLine : RiSidebarFoldLine;
 
   return (
     <CollapsedContext value={{ collapsed, expand: () => change(false) }}>
-      <div className="almanac-sidebar-wrap shrink-0 p-2.5 pr-0 sm:p-3 sm:pr-0">
+      <div className="almanac-sidebar-wrap relative z-10 shrink-0 p-2.5 pr-0 sm:p-3 sm:pr-0">
         <aside
           data-collapsed={collapsed || undefined}
-          className={cn(
-            "almanac-sidebar group/sidebar sticky top-0 flex h-full shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto rounded-panel border border-line-card bg-sidebar scrollbar-subtle motion-safe:transition-[width] motion-safe:duration-200",
+          className={cx(
+            "almanac-sidebar group/sidebar sticky top-0 flex h-full shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto rounded-2xl border border-separator-border bg-background-secondary-default scrollbar-subtle motion-safe:transition-[width] motion-safe:duration-200",
             collapsed ? "w-[58px]" : "w-[248px]",
           )}
         >
           <div
-            className={cn(
+            className={cx(
               "group/header relative flex items-center gap-2.5",
               collapsed ? "justify-center px-1.5 py-3.5" : "px-3.5 pt-3.5 pb-2.5",
             )}
           >
             <div
-              className={cn(
+              className={cx(
                 "flex min-w-0 flex-1 items-center gap-2.5",
                 // Collapsed, the logo and the expand button share one slot.
                 collapsed &&
@@ -85,13 +85,13 @@ export function SidebarFrame({
               onClick={toggle}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className={cn(
-                "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-hover hover:text-ink",
+              className={cx(
+                "grid size-7 shrink-0 place-items-center rounded-lg text-foreground-icon-secondary transition-colors duration-150 ease hover:bg-background-secondary-hover hover:text-foreground-icon-primary",
                 collapsed &&
-                  "absolute inset-0 m-auto size-8 bg-card-inner opacity-0 shadow-raised group-hover/header:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity",
+                  "neu-card absolute inset-0 m-auto size-8 border border-border-button-default bg-background-primary-default opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity",
               )}
             >
-              <Icon size={15} aria-hidden="true" />
+              <Icon className="size-4" aria-hidden />
             </button>
           </div>
           {children}

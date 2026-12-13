@@ -6,25 +6,11 @@
     <title>Starting Almanac</title>
     <style>
       :root {
-        color-scheme: light dark;
-        --bg: #f8f7f4;
-        --fg: #18181b;
-        --muted: #6b7280;
-        --card: #ffffff;
-        --border: #e5e7eb;
-        --accent: #111827;
-        --error: #b91c1c;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0f1115;
-          --fg: #f4f4f5;
-          --muted: #9ca3af;
-          --card: #161920;
-          --border: #262a34;
-          --accent: #f4f4f5;
-          --error: #f87171;
-        }
+        --bg: #000000;
+        --fg: #f8fafc;
+        --muted: #94a3b8;
+        --border: rgba(255, 255, 255, 0.12);
+        --error: #f87171;
       }
       * {
         box-sizing: border-box;
@@ -40,32 +26,25 @@
         place-items: center;
       }
       .shell {
-        width: min(440px, 90vw);
-        padding: 32px;
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        background: var(--card);
+        width: min(420px, 90vw);
+        padding: 36px 32px;
         text-align: center;
       }
       .mark {
-        width: 44px;
-        height: 44px;
-        margin: 0 auto 16px;
-        border-radius: 10px;
-        background: var(--accent);
-        color: var(--bg);
-        display: grid;
-        place-items: center;
-        font-family: Georgia, "Times New Roman", serif;
-        font-weight: 700;
-        font-size: 22px;
-        letter-spacing: -0.02em;
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 22px;
+        display: block;
+        filter: drop-shadow(0 0 24px rgba(50, 101, 231, 0.55));
+        animation: pulse 2.2s ease-in-out infinite;
       }
       h1 {
-        margin: 0 0 6px;
-        font-size: 20px;
+        margin: 0 0 8px;
+        font-size: 13px;
         font-weight: 600;
-        letter-spacing: -0.02em;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.92);
       }
       p {
         margin: 0;
@@ -74,9 +53,9 @@
         line-height: 1.5;
       }
       .bar {
-        height: 3px;
-        width: 100%;
-        margin-top: 22px;
+        height: 2px;
+        width: 180px;
+        margin: 22px auto 0;
         border-radius: 999px;
         background: var(--border);
         overflow: hidden;
@@ -84,8 +63,8 @@
       .bar > span {
         display: block;
         height: 100%;
-        width: 40%;
-        background: var(--accent);
+        width: 42%;
+        background: linear-gradient(90deg, #3265e7, #6bd8ff, #ffe77a, #ff4d00);
         border-radius: 999px;
         animation: slide 1.3s ease-in-out infinite;
       }
@@ -94,11 +73,21 @@
         margin-top: 16px;
         padding: 12px;
         border-radius: 8px;
-        border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
+        border: 1px solid rgba(248, 113, 113, 0.35);
         color: var(--error);
         font-size: 12px;
         text-align: left;
         word-break: break-word;
+      }
+      @keyframes pulse {
+        0%, 100% {
+          opacity: 0.88;
+          filter: drop-shadow(0 0 20px rgba(50, 101, 231, 0.45));
+        }
+        50% {
+          opacity: 1;
+          filter: drop-shadow(0 0 32px rgba(255, 154, 31, 0.55));
+        }
       }
       @keyframes slide {
         0% {
@@ -112,7 +101,25 @@
   </head>
   <body>
     <main class="shell">
-      <div class="mark">A</div>
+      <svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#1E3A8A" />
+            <stop offset="52%" stop-color="#2563EB" />
+            <stop offset="100%" stop-color="#1D4ED8" />
+          </linearGradient>
+          <linearGradient id="rim" x1="32" y1="1" x2="32" y2="63" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.5" />
+            <stop offset="100%" stop-color="#0F172A" stop-opacity="0.35" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="16" fill="url(#bg)" />
+        <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="url(#rim)" stroke-width="1.5" />
+        <circle cx="32" cy="34" r="19" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="3 4" />
+        <path d="M15.5 46.5C20.2 41.9 25.8 39.5 32 39.5C38.2 39.5 43.8 41.9 48.5 46.5" stroke="#BFDBFE" stroke-opacity="0.65" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M19.5 48L29.1 24.4M44.5 48L34.9 24.4" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M32 10.5L34.25 17.75L41.5 20L34.25 22.25L32 29.5L29.75 22.25L22.5 20L29.75 17.75L32 10.5Z" fill="#FFFFFF" />
+      </svg>
       <h1>Almanac</h1>
       <p id="status">Starting local database and workspace…</p>
       <div class="bar" id="bar"><span></span></div>

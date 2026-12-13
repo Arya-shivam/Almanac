@@ -1,24 +1,31 @@
+import {
+  RiAddLine,
+  RiArrowRightLine,
+  RiBriefcase4Line,
+  RiSparkling2Line,
+} from "@remixicon/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PAGE_CONTAINER_CLASS, PageHeader } from "@/components/page-header";
-import { buttonClassName } from "@/components/ui/button";
+import { Chip } from "@/components/base/badges/chip";
+import { Counter } from "@/components/base/badges/counter";
+import { ButtonLink } from "@/components/base/buttons/button";
+import { LinkButton } from "@/components/base/buttons/link-button";
+import { PAGE_CONTAINER_CLASS, PageBar } from "@/components/page-header";
+import { PageBarIcon } from "@/components/page-bar-icon";
 import { StatusDot } from "@/components/ui/status-dot";
-import type { MorningBriefingData } from "@/lib/daily-briefing/data";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
-import { cn } from "@/lib/cn";
-import { DASHBOARD_PERIODS, DEFAULT_QUIET_DAYS, type DashboardFigures, type DashboardPeriod } from "@/lib/dashboard";
+import type { MorningBriefingData } from "@/lib/daily-briefing/data";
+import { DEFAULT_QUIET_DAYS, type DashboardFigures } from "@/lib/dashboard";
 import type { DayPeriod } from "@/lib/greeting";
 import { STATUSES } from "@/lib/status";
+import { cx } from "@/utils/cx";
 
-import { ActivityChart } from "./activity-chart";
-import { FunnelChart } from "./funnel-chart";
-import { Greeting } from "./greeting";
-import { BriefingPanels, BriefingSync } from "./morning-briefing";
-import { PeriodFilter, PeriodScoped } from "./period-filter";
+import { BriefingSync, LearningFocusCard, SignalsDigestRail } from "./morning-briefing";
 import { QuietDays } from "./quiet-days";
+import { TodayHero } from "./today-hero";
+import { TodayKpis } from "./today-kpis";
 
-const card = "flex flex-col rounded-panel border border-line-card bg-card";
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** One thing waiting on you outside the applications: a due follow-up, a failed sync, a work item. */
@@ -36,52 +43,57 @@ function briefingTodos(data: MorningBriefingData): Todo[] {
       action: "Follow up",
       href: "/outreach",
     })),
-    ...data.work.attentionItems.map((reason, index) => ({ key: `work-${index}`, title: "Work", reason, action: "Open", href: "/work" })),
+    ...data.work.attentionItems.map((reason, index) => ({
+      key: `work-${index}`,
+      title: "Work",
+      reason,
+      action: "Open",
+      href: "/signals",
+    })),
   ];
 }
 
 const syncStamp = (iso: string | null, timeZone?: string) =>
   iso
-    ? `Last synced ${new Date(iso).toLocaleString("en-US", { timeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+    ? `Last synced ${new Date(iso).toLocaleString("en-US", {
+        timeZone,
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })}`
     : "Not synced yet";
 
-/** The dashboard (DSH-1 to DSH-6): BoardUI-inspired Bento charts, 4-card KPI strip, Needs you today, Daily hub, and funnel. */
+/**
+ * Today (/): Pareto 80/20 command center built with BoardUI.
+ * - Top row: 4 real BoardUI StatCards (Pipeline, Interviews, Learning, Signals)
+ * - Left column (80% focus): Needs you today + Focus Split (Job Pipeline Pulse + Learning Focus)
+ * - Right column (20% passive): Segregated 30-second Signals Digest (Inbox, Work, Bookmarks) + Calendar
+ */
 export function Dashboard({
   figures,
   firstName,
   period,
-  range = "all",
   quietDays = DEFAULT_QUIET_DAYS,
   empty,
   briefing,
   timeZone,
   calendar,
-  overview,
-  showcase,
 }: {
-  /** BoardUI 2x2 Bento hero charts & recent applications grid. */
-  showcase?: ReactNode;
-  /** This week at a glance — 4-card BoardUI KPI strip. */
-  overview?: ReactNode;
   figures: DashboardFigures;
   firstName: string;
   period: DayPeriod;
-  /** The time filter (E9-8). */
-  range?: DashboardPeriod;
   /** Days without news before a follow-up is suggested (E9-9). */
   quietDays?: number;
   /** No applications at all yet. */
   empty: boolean;
-  /** The daily hub: work, inbox, learning, bookmarks and what they leave waiting. */
+  /** Segregated daily hub data: work, inbox, learning, bookmarks. */
   briefing?: MorningBriefingData;
   /** The browser's zone, so the sync time reads in local time. */
   timeZone?: string;
-  /** The calendar (E15-6), which the time filter doesn't scope. */
+  /** Streamed Google calendar rail. */
   calendar?: ReactNode;
 }) {
-  const { sent, heardBack } = figures;
-  // The job-search line follows the time filter, so it says which period it covers.
-  const within = range === "all" ? null : DASHBOARD_PERIODS.find((entry) => entry.value === range)?.label.toLowerCase();
   const todos = briefing ? briefingTodos(briefing) : [];
   const waiting = figures.attention.length + todos.length;
   const summary = [
@@ -89,136 +101,209 @@ export function Dashboard({
     ...(briefing ? [syncStamp(briefing.lastNightlyRunAt, timeZone)] : []),
   ].join(" · ");
 
+  const hasRightRail = Boolean(briefing) || Boolean(calendar);
+
   return (
-    <PageHeader
-      title={<Greeting name={firstName} serverPeriod={period} />}
-      description={summary}
-      actions={
-        <>
+    <>
+      <PageBar>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <PageBarIcon />
+          <span className="font-[family-name:var(--typeface-plex-mono)] text-caption-1-semibold tracking-[0.14em] text-text-secondary uppercase">
+            Today · Almanac
+          </span>
+        </div>
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {briefing && <BriefingSync gmailAccountCount={briefing.email.gmailAccountCount} />}
-          <Link href="/new?fresh=1" className={buttonClassName("primary", "md", "hover:text-on-primary")}>
-            + New application
-          </Link>
-        </>
-      }
-    >
-      <div className={cn(PAGE_CONTAINER_CLASS, "flex flex-col gap-5 pb-12")}>
-        {/* BoardUI 2x2 Bento Grid (Recent applications, Lime capsule bar chart, Momentum spline, Purple heatmap) */}
-        {showcase}
-        {/* BoardUI 4-column KPI stat strip */}
-        {overview}
+          <ButtonLink href="/new?fresh=1" variant="primary" size="medium" leadingIcon={RiAddLine}>
+            New application
+          </ButtonLink>
+        </div>
+      </PageBar>
 
-        <div className={cn("grid grid-cols-1 items-start gap-5", Boolean(calendar) && "xl:grid-cols-[minmax(0,1fr)_340px]")}>
-          <div className="flex min-w-0 flex-col gap-5">
-            {empty && todos.length === 0 ? <Welcome /> : <NeedsYou items={figures.attention} todos={todos} quietDays={quietDays} />}
-            {briefing && <BriefingPanels data={briefing} />}
-            {/* A new user with something waiting still gets the way to start. */}
-            {empty && todos.length > 0 && <Welcome />}
+      <div className="almanac-scroll-body flex min-h-0 flex-1 flex-col overflow-y-auto bg-transparent scrollbar-subtle">
+        <div className={cx(PAGE_CONTAINER_CLASS, "flex flex-col gap-6 pt-5 pb-14")}>
+          {/* Atmospheric Editorial Hero: Live Clock, Weather + Effects, Greeting, Curated Quotes */}
+          <TodayHero
+            firstName={firstName}
+            period={period}
+            summary={summary}
+            timeZone={timeZone}
+          />
+
+          {/* 4 Color-Coded BoardUI Tactile KPI Stat Cards */}
+          <TodayKpis figures={figures} briefing={briefing} />
+
+          {/* 80/20 Command Grid: Core Action + Focus Split on left, Segregated Signals + Calendar on right */}
+          <div
+            className={cx(
+              "grid grid-cols-1 items-start gap-6",
+              hasRightRail && "xl:grid-cols-[minmax(0,1fr)_360px]",
+            )}
+          >
+            {/* LEFT: 80% Core Focus (Action Queue, Jobs Pipeline Pulse, Learning Focus) */}
+            <div className="flex min-w-0 flex-col gap-5">
+              <SectionEyebrow index="01" label="Priority Queue" />
+              {empty && todos.length === 0 ? (
+                <Welcome />
+              ) : (
+                <NeedsYou items={figures.attention} todos={todos} quietDays={quietDays} />
+              )}
+
+              {empty && todos.length > 0 && <Welcome />}
+
+              <SectionEyebrow index="02" label="Core Focus · Jobs & Learning" />
+              <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
+                <JobPipelinePulse figures={figures} empty={empty} />
+                {briefing ? (
+                  <LearningFocusCard learning={briefing.learning} />
+                ) : (
+                  <LearningEmptyCard />
+                )}
+              </div>
+            </div>
+
+            {/* RIGHT: 20% Passive Segregated Summaries + Calendar */}
+            {hasRightRail && (
+              <aside className="flex min-w-0 flex-col gap-5">
+                <SectionEyebrow index="03" label="30-Second Passive Digest" />
+                {briefing && <SignalsDigestRail data={briefing} />}
+                {calendar}
+              </aside>
+            )}
           </div>
-          {calendar && <div className="min-w-0 xl:sticky xl:top-0">{calendar}</div>}
         </div>
       </div>
-
-      {!empty && (
-        <PeriodFilter period={range}>
-          <div className={cn(PAGE_CONTAINER_CLASS, "flex flex-col gap-5 pb-16")}>
-            <p className="text-sm text-muted">
-              {sent > 0
-                ? `${within ? `In the ${within} you` : "You"} sent ${plural(sent, "application", "applications")} and heard back from ${heardBack}.`
-                : within
-                  ? `Nothing sent in the ${within}.`
-                  : "Nothing sent yet."}
-            </p>
-            <PeriodScoped className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
-              <Funnel figures={figures} />
-              <ActivityChart weeks={figures.weeks} />
-              <WhereThingsStand byStatus={figures.byStatus} />
-            </PeriodScoped>
-          </div>
-        </PeriodFilter>
-      )}
-    </PageHeader>
+    </>
   );
 }
 
-/** "Your funnel" (DSH-2): how far every sent application got, closed ones included, as a Sankey diagram. */
-function Funnel({ figures }: { figures: DashboardFigures }) {
-  const { funnel, sent, heardBackPercent, reachedInterview } = figures;
+function SectionEyebrow({ index, label }: { index: string; label: string }) {
   return (
-    <section aria-labelledby="funnel-heading" className={`${card} col-span-full gap-6 p-6`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 id="funnel-heading" className="text-section text-ink">
-            Your funnel
-          </h2>
-          <p className="text-control text-muted">How far each application you&apos;ve sent has made it, and where the ones that stopped are now.</p>
-        </div>
-        <dl className="flex flex-wrap gap-3">
-          <Figure value={String(sent)} label="sent" />
-          <Figure value={heardBackPercent === null ? "None yet" : `${heardBackPercent}%`} label="heard back" />
-          <Figure value={String(reachedInterview)} label="reached interview" />
-        </dl>
-      </div>
-      <div className="rounded-[12px] border border-line-card bg-card-inner p-4 shadow-raised">
-        <FunnelChart funnel={funnel} />
-      </div>
-    </section>
-  );
-}
-
-function Figure({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="flex flex-col-reverse gap-0.5 rounded-[11px] border border-line-card bg-card-inner px-3.5 py-2 shadow-raised">
-      <dt className="text-[11.5px] font-medium text-muted">{label}</dt>
-      <dd className="text-[22px] leading-tight font-semibold text-ink tabular-nums">{value}</dd>
+    <div className="-mb-2.5 flex items-center gap-2.5 px-1">
+      <span className="font-[family-name:var(--typeface-plex-mono)] text-[10.5px] font-medium tracking-[0.14em] text-text-tertiary uppercase">
+        {index} · {label}
+      </span>
+      <span aria-hidden className="h-px flex-1 bg-separator-border/70" />
     </div>
   );
 }
 
-/** "Where things stand" (DSH-4): every application by its status now. */
-function WhereThingsStand({ byStatus }: { byStatus: Record<ApplicationStatus, number> }) {
-  const present = STATUSES.filter(({ value }) => byStatus[value] > 0);
+/** Compact Job Pipeline Pulse on Today — deep funnel & charts live under Jobs → Analytics. */
+function JobPipelinePulse({ figures, empty }: { figures: DashboardFigures; empty: boolean }) {
+  const activeStages: ApplicationStatus[] = ["DRAFT", "SENT", "SCREENING", "INTERVIEW", "OFFER"];
+  const activeTotal = activeStages.reduce((sum, status) => sum + figures.byStatus[status], 0);
+
   return (
-    <section aria-labelledby="standing-heading" className={`${card} col-span-full gap-4 p-6`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="standing-heading" className="text-section text-ink">
-          Where things stand
-        </h2>
-        <Link href="/applications?view=board" className="text-meta font-medium text-primary-text hover:underline">
-          Open board
-        </Link>
+    <section
+      aria-labelledby="panel-jobs"
+      className="neu-tray flex min-w-0 flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <RiBriefcase4Line className="size-5 shrink-0 text-text-accent" aria-hidden />
+          <h2 id="panel-jobs" className="truncate text-headline-medium text-text-primary">
+            Job pipeline
+          </h2>
+          <Counter>{activeTotal}</Counter>
+        </div>
+        <LinkButton href="/applications" variant="primary" size="xs" trailingIcon={RiArrowRightLine}>
+          Pipeline
+        </LinkButton>
       </div>
-      {/* The legend below says the same in words. */}
-      <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-track">
-        <div className="almanac-bar-expand flex h-full w-full gap-0.5">
-          {present.map(({ value, color }) => (
-            <span key={value} style={{ flex: byStatus[value], backgroundColor: color }} />
-          ))}
+
+      <div className="neu-card flex flex-1 flex-col gap-3 rounded-xl border border-border-button-default bg-background-primary-default p-3.5">
+        {empty ? (
+          <p className="text-body-2-regular text-text-secondary">
+            No applications tracked yet. Paste a job link to tailor your resume and track responses.
+          </p>
+        ) : (
+          <>
+            <p className="text-body-2-regular text-text-secondary">
+              {figures.sent > 0
+                ? `${plural(figures.sent, "application", "applications")} sent · ${figures.heardBack} heard back${figures.heardBackPercent !== null ? ` (${figures.heardBackPercent}%)` : ""}`
+                : "Applications drafted — ready to send."}
+            </p>
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {STATUSES.filter(({ value }) => activeStages.includes(value)).map(({ value, label }) => (
+                <li
+                  key={value}
+                  className={cx(
+                    "neu-inset flex items-center gap-2 rounded-lg border border-separator-border bg-background-secondary-default px-2.5 py-2 text-caption-1-medium",
+                    figures.byStatus[value] > 0 ? "text-text-primary" : "text-text-tertiary",
+                  )}
+                >
+                  <StatusDot status={value} />
+                  <span className="flex-1 truncate">{label}</span>
+                  <span className="font-semibold tabular-nums">{figures.byStatus[value]}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-separator-border pt-2.5 text-caption-1-semibold">
+          <Link href="/jobs" className="text-text-accent hover:underline">
+            Find jobs
+          </Link>
+          <Link href="/outreach" className="text-text-accent hover:underline">
+            Outreach &amp; leads
+          </Link>
+          <Link href="/applications/analytics" className="text-text-secondary hover:text-text-primary hover:underline">
+            Funnel analytics →
+          </Link>
         </div>
       </div>
-      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {STATUSES.map(({ value, label }) => (
-          <li
-            key={value}
-            className={cn(
-              "flex items-center gap-2 rounded-[11px] border border-line-card bg-card-inner px-3 py-2.5 text-sm shadow-raised",
-              byStatus[value] > 0 ? "font-medium text-ink" : "text-muted",
-            )}
-          >
-            <StatusDot status={value} />
-            <span className="flex-1 truncate">{label}</span>
-            <span className="font-semibold tabular-nums">{byStatus[value]}</span>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
 
-/** "Needs you today" (DSH-5 and the daily hub): offers, drafts, quiet applications, interviews and whatever else is waiting. */
-function NeedsYou({ items, todos, quietDays }: { items: DashboardFigures["attention"]; todos: Todo[]; quietDays: number }) {
+function LearningEmptyCard() {
+  return (
+    <section
+      aria-labelledby="panel-learning"
+      className="neu-tray flex min-w-0 flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <RiSparkling2Line className="size-5 shrink-0 text-text-accent" aria-hidden />
+          <h2 id="panel-learning" className="text-headline-medium text-text-primary">
+            Learning
+          </h2>
+        </div>
+        <LinkButton href="/learning" variant="primary" size="xs" trailingIcon={RiArrowRightLine}>
+          Open hub
+        </LinkButton>
+      </div>
+      <div className="neu-card flex flex-1 flex-col justify-between gap-3 rounded-xl border border-border-button-default bg-background-primary-default p-4">
+        <p className="text-body-2-regular text-text-secondary">
+          Track weekly study goals, review auto-routed learning bookmarks, and launch your study vault.
+        </p>
+        <div>
+          <ButtonLink href="/learning" variant="secondary" size="small">
+            Set weekly focus goals
+          </ButtonLink>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** "Needs you today" (DSH-5 + daily hub): offers, soon interviews, due follow-ups, quiet apps. */
+function NeedsYou({
+  items,
+  todos,
+  quietDays,
+}: {
+  items: DashboardFigures["attention"];
+  todos: Todo[];
+  quietDays: number;
+}) {
   const rows = [
-    ...todos.map((todo) => ({ ...todo, soon: false, dot: <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-lime" /> })),
+    ...todos.map((todo) => ({
+      ...todo,
+      soon: false,
+      dot: <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-status-lime-text" />,
+    })),
     ...items.map((item) => ({
       key: item.id,
       title: [item.company, item.role].filter(Boolean).join(", "),
@@ -229,22 +314,31 @@ function NeedsYou({ items, todos, quietDays }: { items: DashboardFigures["attent
       dot: <StatusDot status={item.status} className="mt-1.5" />,
     })),
   ];
+
   // Interviews today or tomorrow go first, whatever they came from.
   rows.sort((a, b) => Number(b.soon) - Number(a.soon));
+
   return (
-    <section aria-labelledby="attention-heading" className={`${card} min-w-0 p-5`}>
-      <div className="flex items-baseline justify-between gap-3 pb-3">
-        <h2 id="attention-heading" className="text-section text-ink">
-          Needs you today
-        </h2>
+    <section
+      aria-labelledby="attention-heading"
+      className="neu-tray flex min-w-0 flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2 id="attention-heading" className="text-title-3-semibold text-text-primary">
+            Needs you today
+          </h2>
+          {rows.length > 0 && <Counter>{rows.length}</Counter>}
+        </div>
         {rows.length > 0 && (
-          <span className="rounded-[7px] bg-card-inner px-2 py-0.5 text-meta font-medium text-muted shadow-raised">
+          <span className="text-caption-1-medium text-text-tertiary tabular-nums">
             {plural(rows.length, "thing", "things")}
           </span>
         )}
       </div>
+
       {rows.length === 0 ? (
-        <p className="rounded-[12px] border border-line-card bg-card-inner px-4 py-4 text-sm text-muted shadow-raised">
+        <p className="neu-card rounded-xl border border-border-button-default bg-background-primary-default px-4 py-4 text-body-2-regular text-text-secondary">
           All caught up.
         </p>
       ) : (
@@ -253,21 +347,21 @@ function NeedsYou({ items, todos, quietDays }: { items: DashboardFigures["attent
             <li key={row.key}>
               <Link
                 href={row.href}
-                className="flex items-start gap-3 rounded-[12px] border border-line-card bg-card-inner px-3.5 py-3 text-ink shadow-raised motion-safe:transition-[border-color,box-shadow] hover:border-line-strong hover:text-ink hover:shadow-page"
+                className="neu-card-interactive flex items-start gap-3 rounded-xl border border-border-button-default bg-background-primary-default px-4 py-3 text-text-primary hover:border-border-button-hover hover:bg-background-primary-hover hover:text-text-primary"
               >
                 {row.dot}
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-field font-semibold">
-                    {row.title}
+                  <span className="flex flex-wrap items-center gap-2 text-body-medium text-text-primary">
+                    <span>{row.title}</span>
                     {row.soon && (
-                      <span className="ml-2 rounded-[6px] bg-amber-surface px-2 py-0.5 align-[1px] text-[11px] font-semibold text-amber-text">
+                      <Chip variant="caption" color="yellow">
                         Soon
-                      </span>
+                      </Chip>
                     )}
                   </span>
-                  <span className="text-[13px] text-muted">{row.reason}</span>
+                  <span className="text-body-2-regular text-text-secondary">{row.reason}</span>
                 </span>
-                <span className="flex-none self-center rounded-[8px] border border-line-control bg-card px-2.5 py-1 text-meta font-medium text-ink max-sm:hidden">
+                <span className="flex-none self-center rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-semibold text-text-primary max-sm:hidden">
                   {row.action} →
                 </span>
               </Link>
@@ -275,7 +369,8 @@ function NeedsYou({ items, todos, quietDays }: { items: DashboardFigures["attent
           ))}
         </ul>
       )}
-      <div className="pt-2">
+
+      <div className="pt-1">
         <QuietDays days={quietDays} />
       </div>
     </section>
@@ -285,24 +380,20 @@ function NeedsYou({ items, todos, quietDays }: { items: DashboardFigures["attent
 /** Before the first application: where to begin. */
 function Welcome() {
   return (
-    <Panel>
-      <h2 className="text-section">Welcome to Almanac</h2>
-      <p className="text-sm text-muted">
+    <section className="neu-tray flex max-w-[640px] flex-col items-start gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-6">
+      <h2 className="text-title-3-semibold text-text-primary">Welcome to Almanac</h2>
+      <p className="text-body-regular text-text-secondary">
         Start with your profile: your roles, skills and education are what every tailored resume and cover letter is built from.
-        Then paste a job posting, and your funnel and next steps will show up here.
+        Then paste a job posting, and your pipeline and next steps will show up here.
       </p>
-      <div className="flex flex-wrap items-center gap-3 pt-1">
-        <Link href="/profile" className={buttonClassName("secondary")}>
+      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        <ButtonLink href="/profile" variant="secondary" size="medium">
           Fill in your profile
-        </Link>
-        <Link href="/new?fresh=1" className={buttonClassName("primary", "md", "hover:text-on-primary")}>
-          + New application
-        </Link>
+        </ButtonLink>
+        <ButtonLink href="/new?fresh=1" variant="primary" size="medium" leadingIcon={RiAddLine}>
+          New application
+        </ButtonLink>
       </div>
-    </Panel>
+    </section>
   );
-}
-
-function Panel({ children }: { children: ReactNode }) {
-  return <div className={`${card} max-w-[640px] items-start gap-3 p-6`}>{children}</div>;
 }

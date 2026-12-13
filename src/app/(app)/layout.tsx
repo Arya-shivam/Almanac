@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
 
+import { AlmanacBootSplash } from "@/components/almanac-boot-splash";
 import { verifySession } from "@/lib/auth/session";
 import { isDesktopMode } from "@/lib/desktop-bootstrap";
 import { inboxCount } from "@/lib/google/inbox-data";
@@ -17,6 +18,7 @@ import { checkForUpdatesDaily, updateNotice } from "@/lib/update-check";
 import { askForUsagePing, notePageLoad, USAGE_PING_HOST } from "@/lib/usage-ping";
 import { appVersion } from "@/lib/version";
 
+import { ShaderBackdrop } from "./shader-backdrop";
 import { Sidebar } from "./sidebar";
 import { UsagePingDialog } from "./usage-ping-dialog";
 
@@ -41,9 +43,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     inboxCount().catch(() => 0),
   ]);
   const userName = name.trim() || "New user";
+  const colorScheme = parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value);
 
   return (
-    <div className="almanac-shell relative flex min-h-screen bg-surface">
+    <div className="almanac-shell relative flex min-h-screen bg-transparent">
+      <AlmanacBootSplash />
+      <ShaderBackdrop serverScheme={colorScheme} />
       <a
         href="#main"
         className="fixed top-3 left-3 z-50 -translate-y-[200%] rounded-control bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:text-on-primary focus:translate-y-0"
@@ -55,15 +60,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         update={updateNotice(settings)}
         currentVersion={appVersion}
         collapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)}
-        counts={waiting > 0 ? { "/inbox": waiting } : undefined}
-        colorScheme={parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value)}
+        counts={waiting > 0 ? { "/signals": waiting } : undefined}
+        colorScheme={colorScheme}
         desktopMode={isDesktopMode()}
       />
-      <div className="almanac-main-wrap flex min-w-0 flex-1 flex-col bg-surface">
+      <div className="almanac-main-wrap relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
         <main
           id="main"
           tabIndex={-1}
-          className="almanac-main relative flex min-w-0 flex-1 flex-col bg-surface focus:outline-none"
+          className="almanac-main relative flex min-w-0 flex-1 flex-col bg-transparent focus:outline-none"
         >
           {children}
         </main>

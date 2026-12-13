@@ -1,11 +1,17 @@
-@import "tailwindcss";
+@import "../styles/globals.css";
 
 /*
- * BoardUI-inspired design system for Almanac:
- * Crisp pure-white workspace canvas, floating soft-gray sidebar, soft-gray Bento cards
- * with pure-white nested cards, vibrant royal-blue primary/active accents, lime-green
- * chart bars & positive delta pills, pastel status badges, and a violet activity ramp.
+ * Almanac + BoardUI design system:
+ * BoardUI semantic tokens (`text-text-*`, `bg-background-*`, `border-border-*`, `accent-*`)
+ * and composite typography utilities (`text-title-*-*`, `text-body-*`, `text-caption-*`)
+ * live in `src/styles/theme.css` and `src/styles/typography.css`.
+ * Legacy Almanac tokens below remain active so untouched pages keep working seamlessly.
  */
+:root {
+  --font-inter: var(--typeface-inter);
+  --font-mono-source: var(--typeface-jetbrains-mono);
+}
+
 @theme {
   /*
    * Colours come in pairs, light-dark(light, dark), following the color-scheme
@@ -22,10 +28,10 @@
   --color-input: light-dark(#ffffff, #181b22); /* crisp white inputs & secondary pills */
 
   /* Text */
-  --color-ink: light-dark(#111318, #f3f4f6);
-  --color-document: light-dark(#1f232b, #e5e7eb); /* posting text, set like a document */
-  --color-muted: light-dark(#646b78, #9aa1ae); /* secondary labels, metadata, captions */
-  --color-faint: light-dark(#9ca3af, #646b78); /* disabled & decorative */
+  --color-ink: light-dark(#111318, #f8fafc);
+  --color-document: light-dark(#1f232b, #e2e8f0); /* posting text, set like a document */
+  --color-muted: light-dark(#646b78, #cbd5e1); /* secondary labels, metadata, captions */
+  --color-faint: light-dark(#9ca3af, #94a3b8); /* disabled & decorative */
 
   /* Primary actions & active navigation: vibrant BoardUI royal blue */
   --color-primary: light-dark(#1d63ff, #3b82f6);
@@ -273,7 +279,8 @@
 
   .almanac-sidebar {
     height: 100%;
-    box-shadow: var(--shadow-sidebar);
+    box-shadow: var(--neu-sidebar-shadow);
+    background-image: var(--neu-grain-image);
   }
 
   .almanac-main-wrap,
@@ -284,6 +291,124 @@
 
   .almanac-scroll-body {
     scrollbar-gutter: stable;
+  }
+
+  /* -------------------------------------------------------------------------
+   * Subtle tactile neumorphism + whisper-fine surface texture.
+   * Restrained depth (specular top hairline + soft dual ambient shadows + fine
+   * grain) layered cleanly over BoardUI semantic tokens in both light and dark.
+   * ------------------------------------------------------------------------- */
+  :root {
+    --neu-grain-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+    --neu-canvas-dot: rgb(15 23 42 / 0.045);
+    --neu-sidebar-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.9),
+      inset -1px 0 0 0 rgb(255 255 255 / 0.65),
+      0 1px 2px 0 rgb(15 23 42 / 0.05),
+      0 10px 26px -12px rgb(15 23 42 / 0.1);
+    --neu-tray-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.88),
+      inset 0 -1px 1px 0 rgb(15 23 42 / 0.025),
+      0 1px 2px 0 rgb(15 23 42 / 0.035),
+      0 8px 20px -14px rgb(15 23 42 / 0.08);
+    --neu-card-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.96),
+      inset 0 -1px 0 0 rgb(15 23 42 / 0.035),
+      0 1px 2px 0 rgb(15 23 42 / 0.05),
+      0 5px 14px -6px rgb(15 23 42 / 0.08);
+    --neu-card-hover-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 1),
+      inset 0 -1px 0 0 rgb(15 23 42 / 0.04),
+      0 2px 5px 0 rgb(15 23 42 / 0.06),
+      0 10px 20px -10px rgb(15 23 42 / 0.12);
+    --neu-inset-shadow:
+      inset 0 1.5px 3px 0 rgb(15 23 42 / 0.065),
+      inset 0 -1px 0 0 rgb(255 255 255 / 0.85),
+      0 1px 0 0 rgb(255 255 255 / 0.7);
+    --neu-icon-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.92),
+      0 1px 2px 0 rgb(15 23 42 / 0.07),
+      0 3px 6px -3px rgb(15 23 42 / 0.09);
+    --neu-pill-active-bg: linear-gradient(180deg, var(--color-accent-500) 0%, var(--color-accent-600) 100%);
+    --neu-pill-active-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.32),
+      inset 0 -1px 0 0 rgb(15 23 42 / 0.16),
+      0 1px 2px 0 rgb(15 23 42 / 0.12),
+      0 4px 12px -4px color-mix(in srgb, var(--color-accent-600) 45%, transparent);
+  }
+
+  .dark,
+  :root[data-theme="dark"] {
+    --neu-grain-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+    --neu-canvas-dot: rgb(255 255 255 / 0.045);
+    --neu-sidebar-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.07),
+      inset -1px 0 0 0 rgb(255 255 255 / 0.03),
+      0 2px 8px 0 rgb(0 0 0 / 0.35),
+      0 12px 28px -10px rgb(0 0 0 / 0.45);
+    --neu-tray-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.065),
+      inset 0 -1px 0 0 rgb(0 0 0 / 0.25),
+      0 2px 6px -1px rgb(0 0 0 / 0.28),
+      0 10px 22px -12px rgb(0 0 0 / 0.4);
+    --neu-card-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.08),
+      inset 0 -1px 0 0 rgb(0 0 0 / 0.3),
+      0 1px 3px 0 rgb(0 0 0 / 0.32),
+      0 6px 14px -6px rgb(0 0 0 / 0.38);
+    --neu-card-hover-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.12),
+      inset 0 -1px 0 0 rgb(0 0 0 / 0.32),
+      0 2px 6px 0 rgb(0 0 0 / 0.38),
+      0 10px 22px -10px rgb(0 0 0 / 0.48);
+    --neu-inset-shadow:
+      inset 0 2px 4px 0 rgb(0 0 0 / 0.38),
+      inset 0 -1px 0 0 rgb(255 255 255 / 0.06);
+    --neu-icon-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.1),
+      0 2px 5px 0 rgb(0 0 0 / 0.35);
+    --neu-pill-active-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.26),
+      inset 0 -1px 0 0 rgb(0 0 0 / 0.25),
+      0 2px 8px -2px rgb(0 0 0 / 0.45);
+  }
+
+  .neu-tray {
+    box-shadow: var(--neu-tray-shadow);
+    background-image: var(--neu-grain-image);
+  }
+
+  .neu-card {
+    box-shadow: var(--neu-card-shadow);
+  }
+
+  .neu-card-interactive {
+    box-shadow: var(--neu-card-shadow);
+    transition:
+      box-shadow 160ms ease,
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .neu-card-interactive:hover {
+    box-shadow: var(--neu-card-hover-shadow);
+  }
+
+  .neu-card-interactive:active {
+    box-shadow: var(--neu-inset-shadow);
+  }
+
+  .neu-inset {
+    box-shadow: var(--neu-inset-shadow);
+  }
+
+  .neu-icon-tile {
+    box-shadow: var(--neu-icon-shadow);
+  }
+
+  .neu-pill-active {
+    background-image: var(--neu-pill-active-bg);
+    box-shadow: var(--neu-pill-active-shadow);
   }
 
   /* Shimmer placeholder for streaming skeletons */
@@ -347,7 +472,136 @@
     }
   }
 
+  @keyframes almanac-rain-fall {
+    0% {
+      transform: translate3d(18px, -40px, 0) rotate(14deg);
+    }
+    100% {
+      transform: translate3d(-44px, 340px, 0) rotate(14deg);
+    }
+  }
+
+  @keyframes almanac-snow-drift {
+    0% {
+      transform: translate3d(0, -16px, 0);
+    }
+    50% {
+      transform: translate3d(18px, 160px, 0);
+    }
+    100% {
+      transform: translate3d(-10px, 340px, 0);
+    }
+  }
+
+  @keyframes almanac-star-twinkle {
+    0%, 100% {
+      opacity: 0.22;
+      transform: scale(0.85);
+    }
+    50% {
+      opacity: 0.95;
+      transform: scale(1.25);
+    }
+  }
+
+  @keyframes almanac-sun-ray-sway {
+    0%, 100% {
+      opacity: 0.45;
+      transform: translateX(0) rotate(28deg);
+    }
+    50% {
+      opacity: 0.85;
+      transform: translateX(18px) rotate(28deg);
+    }
+  }
+
+  @keyframes almanac-cloud-drift {
+    0%, 100% {
+      transform: translateX(0);
+    }
+    50% {
+      transform: translateX(36px);
+    }
+  }
+
+  @keyframes almanac-lightning-flash {
+    0%, 91%, 95%, 100% {
+      opacity: 0;
+    }
+    92.5% {
+      opacity: 0.7;
+    }
+    94% {
+      opacity: 0.25;
+    }
+  }
+
+  @keyframes almanac-sparkle-pulse {
+    0%, 100% {
+      transform: translate(-50%, -50%) scale(0.96);
+      opacity: 0.92;
+    }
+    50% {
+      transform: translate(-50%, -50%) scale(1.08);
+      opacity: 1;
+    }
+  }
+
+  @keyframes almanac-sun-glint {
+    0%, 100% {
+      transform: translate(-50%, -50%) rotate(0deg) scale(0.94);
+      opacity: 0.68;
+    }
+    50% {
+      transform: translate(-50%, -50%) rotate(12deg) scale(1.06);
+      opacity: 0.95;
+    }
+  }
+
+  @keyframes almanac-cirrus-drift {
+    0%, 100% {
+      transform: translateX(0);
+    }
+    50% {
+      transform: translateX(26px);
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
+    .almanac-sparkle-pulse {
+      animation: almanac-sparkle-pulse 4.5s ease-in-out infinite;
+    }
+
+    .almanac-sun-glint {
+      animation: almanac-sun-glint 9s ease-in-out infinite;
+    }
+
+    .almanac-cirrus-drift {
+      animation: almanac-cirrus-drift 22s ease-in-out infinite;
+    }
+    .almanac-raindrop {
+      animation: almanac-rain-fall 0.95s linear infinite;
+    }
+
+    .almanac-snowflake {
+      animation: almanac-snow-drift 6.2s ease-in-out infinite;
+    }
+
+    .almanac-star {
+      animation: almanac-star-twinkle 3.4s ease-in-out infinite;
+    }
+
+    .almanac-sun-ray {
+      animation: almanac-sun-ray-sway 7s ease-in-out infinite;
+    }
+
+    .almanac-cloud-band {
+      animation: almanac-cloud-drift 12s ease-in-out infinite;
+    }
+
+    .almanac-lightning {
+      animation: almanac-lightning-flash 7.5s ease-in-out infinite;
+    }
     .almanac-shimmer::after {
       content: "";
       position: absolute;

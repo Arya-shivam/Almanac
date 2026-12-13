@@ -1,15 +1,28 @@
 "use client";
 
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import {
+  RiArrowRightLine,
+  RiArrowRightUpLine,
+  RiBookmarkLine,
+  RiBookOpenLine,
+  RiCheckLine,
+  RiGitBranchLine,
+  RiInboxLine,
+  RiRefreshLine,
+  RiSparkling2Line,
+} from "@remixicon/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 
+import { Chip } from "@/components/base/badges/chip";
+import { Counter } from "@/components/base/badges/counter";
+import { Button } from "@/components/base/buttons/button";
+import { LinkButton } from "@/components/base/buttons/link-button";
+import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { SyncRangePicker } from "@/components/sync-range-picker";
 import { toastResult } from "@/components/toast";
-import { Button } from "@/components/ui/button";
 import { BookmarkStatus } from "@/generated/prisma/enums";
-import { cn } from "@/lib/cn";
 import {
   runNightlyBriefingAction,
   toggleLearningGoalAction,
@@ -18,8 +31,9 @@ import {
 import type { MorningBriefingData } from "@/lib/daily-briefing/data";
 import { checkInbox } from "@/lib/google/actions";
 import type { SyncRangeInput } from "@/lib/sync-range";
+import { cx } from "@/utils/cx";
 
-/** The one sync on the dashboard: Gmail first (when connected), then GitHub, learning, bookmarks and the digests. */
+/** The one sync control: Gmail first (when connected), then GitHub, learning, bookmarks and digests. */
 export function BriefingSync({ gmailAccountCount }: { gmailAccountCount: number }) {
   const router = useRouter();
   const [range, setRange] = useState<SyncRangeInput>({ preset: "7d" });
@@ -35,253 +49,360 @@ export function BriefingSync({ gmailAccountCount }: { gmailAccountCount: number 
   return (
     <>
       <SyncRangePicker value={range} onChange={setRange} disabled={syncing} ariaLabel="Dashboard sync range" />
-      <Button variant="secondary" onClick={onSync} disabled={syncing}>
-        <RefreshCw size={14} aria-hidden="true" className={cn(syncing && "motion-safe:animate-spin")} />
+      <Button
+        variant="secondary"
+        size="medium"
+        leadingIcon={RiRefreshLine}
+        onClick={onSync}
+        disabled={syncing}
+      >
         {syncing ? "Syncing…" : "Sync"}
       </Button>
     </>
   );
 }
 
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
 
-/** A dashboard block: its name, its numbers in one line, a link to the whole thing, then the rows. */
-function Panel({ title, facts, href, children }: { title: string; facts: string; href: string; children: ReactNode }) {
-  const id = `panel-${title.toLowerCase()}`;
-  return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col rounded-panel border border-line-card bg-card p-5">
-      <div className="flex items-baseline justify-between gap-3 pb-3">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
-          <h2 id={id} className="text-card text-ink">
-            {title}
-          </h2>
-          <p className="text-meta text-muted tabular-nums">{facts}</p>
-        </div>
-        <Link href={href} aria-label={`View all in ${title}`} className="shrink-0 text-meta font-medium text-primary-text hover:underline">
-          View all →
-        </Link>
-      </div>
-      <div className="flex flex-1 flex-col rounded-[12px] border border-line-card bg-card-inner px-4 py-1 shadow-raised">
-        {children}
-      </div>
-    </section>
-  );
-}
-
-/** An empty panel says why in one sentence, with the way to fix it if there is one. */
-function Empty({ children, href, action }: { children: ReactNode; href?: string; action?: string }) {
-  return (
-    <p className="py-3 text-sm text-muted">
-      {children}{" "}
-      {href && (
-        <Link href={href} className="font-medium text-primary-text hover:underline">
-          {action}
-        </Link>
-      )}
-    </p>
-  );
-}
-
-/** Work, inbox, learning and bookmarks: each capped to a few rows, the rest a click away. */
-export function BriefingPanels({ data }: { data: MorningBriefingData }) {
+/**
+ * Primary left-column Learning Focus widget (part of the 80% core focus).
+ * Lets the user check off weekly goals, read the suggested next step, and jump to vault sites.
+ */
+export function LearningFocusCard({ learning }: { learning: MorningBriefingData["learning"] }) {
   const router = useRouter();
   const [mutating, startMutating] = useTransition();
-  const { work, email, learning, bookmarks, outreach, dailyJobs } = data;
+  const openCount = learning.openGoals.filter((g) => !g.done).length;
 
   const onToggleGoal = (id: string, done: boolean) =>
     startMutating(async () => {
       if (toastResult(await toggleLearningGoalAction({ id, done })).ok) router.refresh();
     });
 
+  return (
+    <section
+      aria-labelledby="panel-learning"
+      className="neu-tray flex min-w-0 flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <RiBookOpenLine className="size-5 shrink-0 text-text-accent" aria-hidden />
+          <h2 id="panel-learning" className="truncate text-headline-medium text-text-primary">
+            Learning
+          </h2>
+          <Counter>{openCount}</Counter>
+        </div>
+        <LinkButton href="/learning" variant="primary" size="xs" trailingIcon={RiArrowRightLine}>
+          Open hub
+        </LinkButton>
+      </div>
+
+      {learning.suggestedNextStep && (
+        <div className="neu-inset flex items-start gap-2 rounded-xl border border-separator-border bg-background-primary-default/85 px-3.5 py-2.5">
+          <RiSparkling2Line className="mt-0.5 size-4 shrink-0 text-text-accent" aria-hidden />
+          <p className="text-body-2-regular text-text-secondary">
+            <span className="font-medium text-text-primary">Next: </span>
+            {learning.suggestedNextStep}
+          </p>
+        </div>
+      )}
+
+      <div className="neu-card flex flex-1 flex-col rounded-xl border border-border-button-default bg-background-primary-default px-3.5 py-1">
+        {learning.openGoals.length === 0 ? (
+          <p className="py-3 text-body-2-regular text-text-secondary">
+            No weekly goals yet.{" "}
+            <Link href="/learning" className="font-medium text-text-accent hover:underline">
+              Add a goal
+            </Link>
+          </p>
+        ) : (
+          <ul className="divide-y divide-separator-border">
+            {learning.openGoals.slice(0, 4).map((g) => (
+              <li key={g.id} className="flex items-center justify-between gap-2 py-2.5">
+                <Checkbox
+                  size="sm"
+                  isSelected={g.done}
+                  isDisabled={mutating}
+                  onChange={(checked) => onToggleGoal(g.id, checked)}
+                >
+                  <span
+                    className={cx(
+                      "text-body-2-medium",
+                      g.done ? "text-text-tertiary line-through" : "text-text-primary",
+                    )}
+                  >
+                    {g.title}
+                  </span>
+                </Checkbox>
+                {g.topic && (
+                  <Chip variant="caption" color="soft" className="shrink-0">
+                    {g.topic}
+                  </Chip>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {learning.vault.length > 0 && (
+          <div className="mt-auto flex flex-wrap gap-x-3 gap-y-1.5 border-t border-separator-border py-2.5">
+            {learning.vault.slice(0, 5).map((site) => (
+              <a
+                key={site.id}
+                href={site.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-0.5 text-caption-1-semibold text-text-secondary hover:text-text-accent hover:underline"
+              >
+                {site.name}
+                <RiArrowRightUpLine className="size-3.5 text-foreground-icon-tertiary" aria-hidden />
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Compact segregated micro-summary block used inside the right-hand Signals Digest rail. */
+function MicroDigestSection({
+  id,
+  title,
+  icon: Icon,
+  meta,
+  href,
+  children,
+}: {
+  id: string;
+  title: string;
+  icon: typeof RiGitBranchLine;
+  meta: string;
+  href: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="neu-tray flex min-w-0 flex-col gap-2.5 rounded-2xl border border-separator-border bg-background-secondary-default p-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Icon className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+          <h2 id={id} className="text-body-medium text-text-primary">
+            {title}
+          </h2>
+          <span className="truncate text-caption-1-regular text-text-tertiary tabular-nums">
+            {meta}
+          </span>
+        </div>
+        <Link
+          href={href}
+          aria-label={`View all in ${title}`}
+          className="shrink-0 text-caption-1-semibold text-text-accent hover:underline"
+        >
+          Digest →
+        </Link>
+      </div>
+      <div className="neu-card flex flex-col rounded-xl border border-border-button-default bg-background-primary-default px-3.5 py-2.5">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Right-rail Segregated Signals Digest (the 20% passive-sensor view on Today):
+ * 30-second scannable summaries for Inbox, Work (Office/Personal), and Bookmarks.
+ */
+export function SignalsDigestRail({ data }: { data: MorningBriefingData }) {
+  const router = useRouter();
+  const [mutating, startMutating] = useTransition();
+  const { work, email, bookmarks, outreach, dailyJobs } = data;
+
   const onDoneBookmark = (id: string) =>
     startMutating(async () => {
-      if (toastResult(await updateBookmarkStatusAction({ id, status: BookmarkStatus.DONE })).ok) router.refresh();
+      if (toastResult(await updateBookmarkStatusAction({ id, status: BookmarkStatus.DONE })).ok) {
+        router.refresh();
+      }
     });
 
-  const areas = [
-    {
-      name: "Office",
-      href: "/work?area=office",
-      highlights: work.officeHighlights,
-      facts: `${plural(work.officeCommits, "commit")} · ${plural(work.openPrs, "open PR")}`,
-    },
-    {
-      name: "Personal",
-      href: "/work?area=personal",
-      highlights: work.personalHighlights,
-      facts: `${plural(work.personalCommits, "commit")} · ${plural(work.openIssues, "open issue")}`,
-    },
-  ];
-
   return (
-    <div className="@container">
-      <div className="grid grid-cols-1 items-stretch gap-4 @min-[620px]:grid-cols-2">
-        <Panel title="Work" facts={plural(work.accountCount, "GitHub account")} href="/work">
-        {work.accountCount === 0 ? (
-          <Empty href="/settings?section=github" action="Connect GitHub">
-            No GitHub account connected.
-          </Empty>
-        ) : (
-          areas.map((area) => (
-            <div key={area.name} className="border-t border-line py-3 first:border-t-0">
-              <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium text-ink">
-                <Link href={area.href} className="hover:underline">
-                  {area.name}
-                </Link>
-                <span className="text-meta font-normal text-muted tabular-nums">{area.facts}</span>
-              </h3>
-              {area.highlights.length === 0 ? (
-                <p className="mt-1 text-sm text-muted">Nothing recorded yet.</p>
-              ) : (
-                <ul className="mt-1 flex flex-col gap-1">
-                  {area.highlights.slice(0, 3).map((item, i) => (
-                    <li key={i} className="line-clamp-2 text-sm text-ink">
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))
-        )}
-      </Panel>
-
-      <Panel
+    <div className="flex flex-col gap-4">
+      {/* 1. Inbox — Actionable only */}
+      <MicroDigestSection
+        id="panel-inbox"
         title="Inbox"
-        facts={`${plural(email.usefulEmails.length, "useful email")}${email.spamRescuedCount > 0 ? ` · ${email.spamRescuedCount} rescued from Spam` : ""}`}
-        href="/inbox"
+        icon={RiInboxLine}
+        meta={`${email.usefulEmails.length} actionable${email.spamRescuedCount > 0 ? ` · ${email.spamRescuedCount} rescued` : ""}`}
+        href="/signals"
       >
         {email.usefulEmails.length === 0 ? (
           email.gmailAccountCount === 0 ? (
-            <Empty href="/settings?section=google" action="Connect Gmail">
-              No Gmail account connected.
-            </Empty>
+            <p className="text-body-2-regular text-text-secondary">
+              No Gmail connected.{" "}
+              <Link href="/settings?section=google" className="font-medium text-text-accent hover:underline">
+                Connect
+              </Link>
+            </p>
           ) : (
-            <Empty>No useful new email in the last 36 hours.</Empty>
+            <p className="text-body-2-regular text-text-secondary">No actionable emails in the last 36h.</p>
           )
         ) : (
-          <ul>
-            {email.usefulEmails.slice(0, 4).map((m) => (
-              <li key={m.id} className="-mx-2 border-t border-line first:border-t-0">
+          <ul className="divide-y divide-separator-border">
+            {email.usefulEmails.slice(0, 3).map((m) => (
+              <li key={m.id} className="py-2 first:pt-0 last:pb-0">
                 <Link
                   href={m.applicationId ? `/applications/${m.applicationId}?tab=conversation` : "/inbox"}
-                  className="block rounded-[8px] px-2 py-2.5 text-ink hover:bg-hover hover:text-ink"
+                  className="block rounded-md transition-colors hover:text-text-accent"
                 >
-                  <span className="flex items-center gap-2 text-sm font-medium">
-                    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-lime" />
-                    <span className="truncate">{m.from}</span>
-                    {m.fromSpam && <span className="shrink-0 text-meta font-normal text-warning">Was in Spam</span>}
-                  </span>
-                  <span className="mt-0.5 line-clamp-1 pl-3.5 text-meta text-muted">{m.summary}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-lime-text" />
+                    <span className="truncate text-body-2-medium text-text-primary">{m.from}</span>
+                    {m.fromSpam && (
+                      <Chip variant="caption" color="yellow">
+                        Spam
+                      </Chip>
+                    )}
+                  </div>
+                  <p className="mt-0.5 line-clamp-1 pl-3 text-caption-1-regular text-text-secondary">
+                    {m.summary}
+                  </p>
                 </Link>
               </li>
             ))}
           </ul>
         )}
         {(outreach.repliedCount > 0 || dailyJobs.length > 0) && (
-          <p className="mt-auto flex flex-wrap gap-x-4 border-t border-line py-2.5 text-meta font-medium">
+          <div className="mt-2 flex flex-wrap gap-3 border-t border-separator-border pt-2 text-caption-1-semibold">
             {outreach.repliedCount > 0 && (
-              <Link href="/outreach" className="text-primary-text hover:underline">
-                {plural(outreach.repliedCount, "cold email reply", "cold email replies")} →
+              <Link href="/outreach" className="text-text-accent hover:underline">
+                {plural(outreach.repliedCount, "outreach reply", "outreach replies")} →
               </Link>
             )}
             {dailyJobs.length > 0 && (
-              <Link href="/agent" className="text-primary-text hover:underline">
-                {plural(dailyJobs.length, "job pick")} today →
+              <Link href="/jobs" className="text-text-accent hover:underline">
+                {plural(dailyJobs.length, "job pick")} →
               </Link>
             )}
-          </p>
+          </div>
         )}
-      </Panel>
+      </MicroDigestSection>
 
-      <Panel
-        title="Learning"
-        facts={`${plural(learning.openGoals.filter((g) => !g.done).length, "open goal")} · ${plural(learning.vault.length, "vault site")}`}
-        href="/learning"
+      {/* 2. Work — Segregated Office vs Personal 2-bullet summary */}
+      <MicroDigestSection
+        id="panel-work"
+        title="Work"
+        icon={RiGitBranchLine}
+        meta={
+          work.accountCount === 0
+            ? "Not connected"
+            : `${work.officeCommits + work.personalCommits} commits · ${plural(work.openPrs, "PR")}`
+        }
+        href="/signals"
       >
-        {learning.openGoals.length === 0 ? (
-          <Empty href="/learning" action="Add a goal">
-            No weekly goals yet.
-          </Empty>
+        {work.accountCount === 0 ? (
+          <p className="text-body-2-regular text-text-secondary">
+            No GitHub connected.{" "}
+            <Link href="/settings?section=github" className="font-medium text-text-accent hover:underline">
+              Connect
+            </Link>
+          </p>
         ) : (
-          <ul>
-            {learning.openGoals.slice(0, 4).map((g) => (
-              <li key={g.id} className="border-t border-line first:border-t-0">
-                <label className="flex cursor-pointer items-center gap-2.5 py-2.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={g.done}
-                    disabled={mutating}
-                    onChange={() => onToggleGoal(g.id, !g.done)}
-                    className="size-4 cursor-pointer accent-primary"
-                  />
-                  <span className={cn("min-w-0 flex-1 truncate", g.done ? "text-muted line-through" : "text-ink")}>{g.title}</span>
-                  {g.topic && <span className="shrink-0 text-meta text-muted">{g.topic}</span>}
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-auto">
-          {learning.suggestedNextStep && (
-            <p className="border-t border-line py-2.5 text-sm text-muted">
-              <span className="font-medium text-ink">Next: </span>
-              {learning.suggestedNextStep}
-            </p>
-          )}
-          {learning.vault.length > 0 && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line py-2.5">
-              {learning.vault.slice(0, 6).map((site) => (
-                <a
-                  key={site.id}
-                  href={site.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-0.5 text-meta font-medium text-ink hover:text-primary-text hover:underline"
-                >
-                  {site.name} <ArrowUpRight size={11} aria-hidden="true" className="text-muted" />
-                </a>
-              ))}
+          <div className="flex flex-col divide-y divide-separator-border">
+            <div className="pb-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-caption-1-semibold text-text-primary">Office</span>
+                <span className="text-caption-1-regular text-text-tertiary tabular-nums">
+                  {plural(work.officeCommits, "commit")} · {plural(work.openPrs, "PR")}
+                </span>
+              </div>
+              {work.officeHighlights.length === 0 ? (
+                <p className="mt-1 text-caption-1-regular text-text-tertiary">Quiet recently.</p>
+              ) : (
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {work.officeHighlights.slice(0, 2).map((line, i) => (
+                    <li key={i} className="line-clamp-1 text-caption-1-regular text-text-secondary">
+                      • {line}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          )}
-        </div>
-      </Panel>
+            <div className="pt-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-caption-1-semibold text-text-primary">Personal</span>
+                <span className="text-caption-1-regular text-text-tertiary tabular-nums">
+                  {plural(work.personalCommits, "commit")} · {plural(work.openIssues, "issue")}
+                </span>
+              </div>
+              {work.personalHighlights.length === 0 ? (
+                <p className="mt-1 text-caption-1-regular text-text-tertiary">Quiet recently.</p>
+              ) : (
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {work.personalHighlights.slice(0, 2).map((line, i) => (
+                    <li key={i} className="line-clamp-1 text-caption-1-regular text-text-secondary">
+                      • {line}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </MicroDigestSection>
 
-      <Panel
+      {/* 3. Bookmarks — Categorized counts + top 2–3 one-liners */}
+      <MicroDigestSection
+        id="panel-bookmarks"
         title="Bookmarks"
-        facts={`${bookmarks.unreadCount} unread${bookmarks.hiringCount > 0 ? ` · ${plural(bookmarks.hiringCount, "hiring lead")}` : ""}`}
-        href="/bookmarks"
+        icon={RiBookmarkLine}
+        meta={`${bookmarks.unreadCount} unread${bookmarks.hiringCount > 0 ? ` · ${bookmarks.hiringCount} hiring` : ""}`}
+        href="/signals"
       >
         {bookmarks.nudges.length === 0 ? (
-          <Empty>{bookmarks.summary}</Empty>
+          <p className="text-body-2-regular text-text-secondary">{bookmarks.summary}</p>
         ) : (
-          <ul>
+          <ul className="divide-y divide-separator-border">
             {bookmarks.nudges.slice(0, 3).map((n) => (
-              <li key={n.id} className="border-t border-line py-2.5 first:border-t-0">
-                <p className="line-clamp-2 text-sm text-ink">{n.message}</p>
-                <div className="mt-1 flex items-center gap-3 text-meta text-muted">
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="capitalize">{n.category}</span>
-                    {n.author && ` · ${n.author}`}
-                  </span>
-                  <a href={n.url} target="_blank" rel="noreferrer" className="font-medium text-ink hover:underline">
-                    Open ↗
-                  </a>
-                  <button
-                    type="button"
-                    disabled={mutating}
-                    onClick={() => onDoneBookmark(n.id)}
-                    className="font-medium text-ink hover:underline disabled:opacity-50"
-                  >
-                    Done
-                  </button>
+              <li key={n.id} className="py-2 first:pt-0 last:pb-0">
+                <p className="line-clamp-2 text-caption-1-regular text-text-primary">{n.message}</p>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <Chip variant="caption" color={n.category === "job" ? "lime" : "soft"} className="capitalize">
+                      {n.category}
+                    </Chip>
+                    {n.author && (
+                      <span className="truncate text-caption-1-regular text-text-tertiary">
+                        {n.author}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <a
+                      href={n.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-caption-1-semibold text-text-secondary hover:text-text-primary hover:underline"
+                    >
+                      Open ↗
+                    </a>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      leadingIcon={RiCheckLine}
+                      disabled={mutating}
+                      onClick={() => onDoneBookmark(n.id)}
+                    >
+                      Done
+                    </Button>
+                  </div>
                 </div>
               </li>
             ))}
           </ul>
         )}
-      </Panel>
-      </div>
+      </MicroDigestSection>
     </div>
   );
 }

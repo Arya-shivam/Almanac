@@ -22,36 +22,37 @@ function currentItem(path: string) {
 }
 
 describe("NavLinks", () => {
-  it("lists the sections in order", () => {
+  it("lists the 5 focused hubs plus Settings in order", () => {
     render(<NavLinks />);
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Dashboard",
-      "Work",
+      "Today",
+      "Jobs",
       "Learning",
-      "Bookmarks",
-      "Outreach",
-      "Inbox",
-      "Find jobs",
-      "Applications",
-      "Profile",
-      "Base resume",
+      "Signals",
+      "Career Kit",
       "Settings",
     ]);
   });
 
-  it("marks exactly one current section", () => {
-    expect(currentItem("/")).toEqual(["Dashboard"]);
-    expect(currentItem("/profile")).toEqual(["Profile"]);
-    expect(currentItem("/resume")).toEqual(["Base resume"]);
-    expect(currentItem("/jobs")).toEqual(["Find jobs"]);
-    expect(currentItem("/outreach")).toEqual(["Outreach"]);
+  it("marks exactly one current hub across primary and sub-tab routes", () => {
+    expect(currentItem("/")).toEqual(["Today"]);
+    expect(currentItem("/learning")).toEqual(["Learning"]);
+    expect(currentItem("/signals")).toEqual(["Signals"]);
+    expect(currentItem("/inbox")).toEqual(["Signals"]);
+    expect(currentItem("/work")).toEqual(["Signals"]);
+    expect(currentItem("/bookmarks")).toEqual(["Signals"]);
+    expect(currentItem("/resume")).toEqual(["Career Kit"]);
+    expect(currentItem("/profile")).toEqual(["Career Kit"]);
     expect(currentItem("/settings")).toEqual(["Settings"]);
   });
 
-  it("keeps Applications current on an application and in the new application flow", () => {
-    expect(currentItem("/applications")).toEqual(["Applications"]);
-    expect(currentItem("/applications/abc123")).toEqual(["Applications"]);
-    expect(currentItem("/new")).toEqual(["Applications"]);
+  it("keeps Jobs current across Pipeline, Find Jobs, Outreach, Analytics, and New Application", () => {
+    expect(currentItem("/applications")).toEqual(["Jobs"]);
+    expect(currentItem("/applications/abc123")).toEqual(["Jobs"]);
+    expect(currentItem("/applications/analytics")).toEqual(["Jobs"]);
+    expect(currentItem("/jobs")).toEqual(["Jobs"]);
+    expect(currentItem("/outreach")).toEqual(["Jobs"]);
+    expect(currentItem("/new")).toEqual(["Jobs"]);
   });
 
   it("doesn't treat a path that only starts with the same letters as a match", () => {

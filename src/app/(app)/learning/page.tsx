@@ -1,21 +1,37 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 
-import { DigestKind } from "@/generated/prisma/enums";
+import { BookmarkStatus, DigestKind } from "@/generated/prisma/enums";
 import { defaultChromeHistoryPath, listChromeProfiles, type ChromeVisit } from "@/lib/learning/chrome-history";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
 
 import { LearningScreen } from "./learning-screen";
-import { LearningOverview, OverviewSkeleton } from "../overviews";
 
 export const metadata: Metadata = { title: "Learning" };
 
+const STUDY_BOOKMARK_CATEGORIES = ["article", "tutorial", "repo", "tool", "learning"];
+
 export default async function LearningPage() {
-  const [digestRow, goals, resources, settings, chromeProfiles] = await Promise.all([
+  const [digestRow, goals, resources, studyBookmarks, settings, chromeProfiles] = await Promise.all([
     prisma.dailyDigest.findFirst({ where: { kind: DigestKind.LEARNING }, orderBy: { day: "desc" } }),
     prisma.learningGoal.findMany({ orderBy: [{ done: "asc" }, { sort: "asc" }, { createdAt: "desc" }] }),
     prisma.learningResource.findMany({ orderBy: { createdAt: "asc" } }),
+    prisma.xBookmark.findMany({
+      where: {
+        status: BookmarkStatus.UNREAD,
+        category: { in: STUDY_BOOKMARK_CATEGORIES },
+      },
+      orderBy: [{ bookmarkedAt: "desc" }, { createdAt: "desc" }],
+      take: 40,
+      select: {
+        id: true,
+        authorHandle: true,
+        url: true,
+        text: true,
+        category: true,
+        summary: true,
+      },
+    }),
     loadSettings(),
     listChromeProfiles(),
   ]);
@@ -49,11 +65,6 @@ export default async function LearningPage() {
 
   return (
     <LearningScreen
-      overview={
-        <Suspense fallback={<OverviewSkeleton count={1} />}>
-          <LearningOverview />
-        </Suspense>
-      }
       digest={digest}
       chromeProfiles={chromeProfiles}
       selectedChromePath={settings.chromeHistoryPath ?? defaultChromeHistoryPath()}
@@ -71,6 +82,7 @@ export default async function LearningPage() {
         topic: r.topic,
         notes: r.notes,
       }))}
+      studyBookmarks={studyBookmarks}
     />
   );
 }
