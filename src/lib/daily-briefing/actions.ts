@@ -8,7 +8,9 @@ import { action, ActionError } from "@/lib/action";
 import { getAiProvider } from "@/lib/ai";
 import { isAiConfigured } from "@/lib/ai/config";
 import { profileForPrompt } from "@/lib/ai/tasks/prompt-parts";
+import { dismissAutoVaultResource } from "@/lib/automation/career-autopilot";
 import { syncXBookmarks } from "@/lib/bookmarks/sync";
+import { scanChromeOpenTabs } from "@/lib/chrome/open-tabs";
 import { loadGitHubClientConfig, saveGitHubAccount } from "@/lib/github/oauth";
 import { syncGitHubWork } from "@/lib/github/sync";
 import { GoogleError } from "@/lib/google/errors";
@@ -362,9 +364,9 @@ export const addLearningResourceAction = action(
 );
 
 export const deleteLearningResourceAction = action(z.object({ id: z.string().min(1) }), async ({ id }, { toast }) => {
-  await prisma.learningResource.deleteMany({ where: { id } });
+  await dismissAutoVaultResource(id);
   refreshAll();
-  toast("Removed website from Vault.");
+  toast("Removed website from Vault (won't auto-re-add).");
   return null;
 });
 
@@ -402,7 +404,10 @@ export const deleteLearningGoalAction = action(z.object({ id: z.string().min(1) 
 export const syncLearningHistoryAction = action(
   z.object({ range: syncRangeSchema.optional() }),
   async ({ range }, { toast }) => {
-    const result = await syncLearningHistory({ range });
+    const [result] = await Promise.all([
+      syncLearningHistory({ range }),
+      scanChromeOpenTabs().catch(() => null),
+    ]);
     refreshAll();
     if (!result.available) toast(result.error ?? "Could not read Chrome History.");
     else {

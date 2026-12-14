@@ -10,8 +10,10 @@ use crate::x_auth::XAuthManager;
 use std::future::Future;
 use std::sync::Arc;
 use tauri::{AppHandle, Runtime};
+use tauri_plugin_notification::NotificationExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use url::Url;
 
 const MAX_HEADER_BYTES: usize = 8192;
 
@@ -125,6 +127,22 @@ async fn handle_connection<R, F, Fut>(
             let body = serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string());
             let _ = write_json(&mut stream, "200 OK", &body).await;
         }
+        ("POST", "/notify") => {
+            let title = req
+                .query_param("title")
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "Almanac".to_string());
+            let body = req.query_param("body").unwrap_or_default();
+            let sent = app
+                .notification()
+                .builder()
+                .title(title)
+                .body(body)
+                .show()
+                .is_ok();
+            let resp = if sent { r#"{"ok":true}"# } else { r#"{"ok":false}"# };
+            let _ = write_json(&mut stream, "200 OK", resp).await;
+        }
         (
             _,
             "/update/status"
@@ -134,7 +152,8 @@ async fn handle_connection<R, F, Fut>(
             | "/x-auth/connect"
             | "/x-auth/consume"
             | "/x-auth/cookies"
-            | "/x-auth/disconnect",
+            | "/x-auth/disconnect"
+            | "/notify",
         ) => {
             let _ = write_json(&mut stream, "405 Method Not Allowed", r#"{"error":"Method not allowed"}"#).await;
         }
@@ -147,7 +166,18 @@ async fn handle_connection<R, F, Fut>(
 struct ParsedHead {
     method: String,
     path: String,
+    raw_target: String,
     authorization: Option<String>,
+}
+
+impl ParsedHead {
+    fn query_param(&self, key: &str) -> Option<String> {
+        let parsed = Url::parse(&format!("http://127.0.0.1{}", self.raw_target)).ok()?;
+        parsed
+            .query_pairs()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+    }
 }
 
 async fn read_http_head(stream: &mut TcpStream) -> Option<ParsedHead> {
@@ -190,6 +220,7 @@ fn parse_http_head(raw: &[u8]) -> Option<ParsedHead> {
     Some(ParsedHead {
         method,
         path,
+        raw_target: raw_target.to_string(),
         authorization,
     })
 }

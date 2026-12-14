@@ -10,6 +10,7 @@ import { loadTaskOptions } from "@/lib/ai/task-options";
 import { classifyReply, SUGGESTED_STATUS } from "@/lib/ai/tasks";
 import { unitsSchema } from "@/lib/application-data";
 import { emailParts } from "@/lib/application-email";
+import { routeJobEmailsToPipeline } from "@/lib/automation/pipeline-router";
 import { dayOf } from "@/lib/calendar-view";
 import { logServerError } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
@@ -148,6 +149,9 @@ export async function syncInbox({ signal, range }: { signal?: AbortSignal; range
       firstError ??= error;
     }
   }
+
+  // Auto-route newly detected job application / pending / recruiter emails straight into the Jobs Pipeline.
+  await routeJobEmailsToPipeline().catch((error) => logServerError("auto-route job emails", error));
 
   // Refresh today's EMAIL digest after sync so the dashboard stays current.
   await refreshEmailDigest(range).catch((error) => logServerError("email digest", error));

@@ -6,10 +6,12 @@ import { useState, type ReactNode } from "react";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import { SavedIndicator } from "@/components/saved-indicator";
 import { buttonClassName } from "@/components/ui/button";
+import type { DraftResumeBullet } from "@/lib/automation/career-autopilot";
 import { cn } from "@/lib/cn";
 import { factTexts, filledBasics, REQUIRED_BASICS, type EntryOrder, type ProfileData } from "@/lib/profile";
 
 import { BasicsSection } from "./basics-section";
+import { DraftResumeBulletsBanner } from "./draft-bullets-banner";
 import { EducationSection } from "./education-section";
 import { ExperienceSection } from "./experience-section";
 import { FactsSection } from "./facts-section";
@@ -28,7 +30,17 @@ import { SECTIONS, sectionHref, type SectionId } from "./sections";
 /** How experience, projects and education are ordered (E4-9), from Settings. */
 export type ProfileOrder = { experience: EntryOrder; projects: EntryOrder; education: EntryOrder };
 
-export function ProfileEditor({ initial, section, order }: { initial: ProfileData; section: SectionId; order: ProfileOrder }) {
+export function ProfileEditor({
+  initial,
+  section,
+  order,
+  draftBullets = [],
+}: {
+  initial: ProfileData;
+  section: SectionId;
+  order: ProfileOrder;
+  draftBullets?: DraftResumeBullet[];
+}) {
   const [profile, setProfile] = useState(initial);
   const saves = useSaveTracker();
 
@@ -84,6 +96,7 @@ export function ProfileEditor({ initial, section, order }: { initial: ProfileDat
         }
       >
         <PageContainer>
+          <DraftResumeBulletsBanner bullets={draftBullets} />
           <div className="flex flex-wrap items-start gap-x-12 gap-y-10">
             <div className="flex max-w-[220px] min-w-[200px] flex-[1_1_200px] flex-col gap-6">
               <StrengthMeter profile={profile} />

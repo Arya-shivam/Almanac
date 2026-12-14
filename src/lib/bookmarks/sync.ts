@@ -13,6 +13,7 @@ import { BookmarkStatus, DigestKind } from "@/generated/prisma/enums";
 import { getAiProvider } from "@/lib/ai";
 import { isAiConfigured } from "@/lib/ai/config";
 import { jevClassifyBookmark, loadJevConfig, mapConcurrent } from "@/lib/ai/jev";
+import { routeHiringBookmarksToPipeline } from "@/lib/automation/pipeline-router";
 import { dayOf } from "@/lib/calendar-view";
 import { tryReadDesktopXCookies } from "@/lib/desktop-x-auth";
 import { env } from "@/lib/env";
@@ -668,6 +669,9 @@ For each item, write a crisp 1-sentence summary and a 2-5 word actionHint (e.g. 
       generatedAt: new Date(),
     },
   });
+
+  // Auto-surface hiring/job bookmarks straight into the Jobs Pipeline (+ Outreach drafts).
+  await routeHiringBookmarksToPipeline().catch((err) => logServerError("auto-route hiring bookmarks", err));
 
   return { cliRan: cli.ran, cliWarning, imported, classified, filteredClutter, classifier, totalUnread: unread.length, pathUsed: jsonlPath, error };
 }

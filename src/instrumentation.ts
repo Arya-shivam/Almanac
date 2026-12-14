@@ -34,6 +34,10 @@ export async function register() {
     const { startNightlyBriefingSchedule } = await import("@/lib/daily-briefing/schedule");
     startNightlyBriefingSchedule();
 
+    // 12-minute real-time automation loop: Chrome open tabs, X hiring bookmarks, Gmail job auto-routing.
+    const { startAutomationSchedule } = await import("@/lib/automation/schedule");
+    startAutomationSchedule();
+
     // DOSSIER_JOBS_SOURCE=arbeitsagentur: the log says what that choice means (#223).
     const { arbeitsagenturStartupNotice, loadJobSearchConfig } = await import("@/lib/job-search/config");
     try {

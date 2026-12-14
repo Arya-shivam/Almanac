@@ -3,6 +3,7 @@ import "server-only";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import { matchSchema, matchScore } from "@/lib/application-data";
 import { sortRows, updatedAgo, type Sort } from "@/lib/applications-list";
+import { parseAutoAddedSource, type AutoAddedSource } from "@/lib/automation/pipeline-router";
 import { formatCalendarDate, formatShortDate } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 
@@ -16,6 +17,8 @@ export type ApplicationRow = {
   mode: string;
   status: ApplicationStatus;
   archived: boolean;
+  /** Present when auto-captured from an X bookmark, Gmail job email, or Chrome tab. */
+  autoAdded?: AutoAddedSource | null;
   /** "Apply by" on draft cards, e.g. "3 Oct 2026". */
   deadline: string | null;
   match: { hit: number; total: number } | null;
@@ -44,6 +47,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       match: true,
       sentAt: true,
       updatedAt: true,
+      extractedWith: true,
     },
   });
   const rows = applications.map((application) => {
@@ -56,6 +60,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       mode: application.mode.trim(),
       status: application.status,
       archived: application.archivedAt !== null,
+      autoAdded: parseAutoAddedSource(application.extractedWith),
       deadline: application.deadline ? formatCalendarDate(application.deadline) : null,
       match: match.success && match.data.items.length > 0 ? matchScore(match.data) : null,
       sentAt: application.sentAt,

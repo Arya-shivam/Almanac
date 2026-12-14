@@ -15,14 +15,23 @@ import { PAGE_CONTAINER_CLASS, PageBar } from "@/components/page-header";
 import { PageBarIcon } from "@/components/page-bar-icon";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
+import type { FollowUpDraft, InterviewPrepPack } from "@/lib/automation/career-autopilot";
+import type { WeekendPick } from "@/lib/automation/tools-arsenal";
+import type { OpenChromeTab } from "@/lib/chrome/open-tabs";
 import type { MorningBriefingData } from "@/lib/daily-briefing/data";
 import { DEFAULT_QUIET_DAYS, type DashboardFigures } from "@/lib/dashboard";
 import type { DayPeriod } from "@/lib/greeting";
 import { STATUSES } from "@/lib/status";
 import { cx } from "@/utils/cx";
 
+import {
+  FollowUpDraftsCard,
+  InterviewPrepAlertsCard,
+  WeekendArsenalRailCard,
+} from "./autopilot-cards";
 import { BriefingSync, LearningFocusCard, SignalsDigestRail } from "./morning-briefing";
 import { QuietDays } from "./quiet-days";
+import { StaleJobTabsCard } from "./stale-tabs-card";
 import { TodayHero } from "./today-hero";
 import { TodayKpis } from "./today-kpis";
 
@@ -77,6 +86,10 @@ export function Dashboard({
   quietDays = DEFAULT_QUIET_DAYS,
   empty,
   briefing,
+  staleJobTabs = [],
+  followUpDrafts = [],
+  interviewPacks = [],
+  weekendPicks = [],
   timeZone,
   calendar,
 }: {
@@ -89,13 +102,22 @@ export function Dashboard({
   empty: boolean;
   /** Segregated daily hub data: work, inbox, learning, bookmarks. */
   briefing?: MorningBriefingData;
+  /** Open job-related Chrome tabs sitting >= 4 hours without applying. */
+  staleJobTabs?: OpenChromeTab[];
+  /** Pre-drafted follow-up emails for quiet applications and due cold outreach. */
+  followUpDrafts?: FollowUpDraft[];
+  /** Auto-generated interview prep briefs for Screening/Interview roles. */
+  interviewPacks?: InterviewPrepPack[];
+  /** Commit-matched Tools & Repos picks for the weekend. */
+  weekendPicks?: WeekendPick[];
   /** The browser's zone, so the sync time reads in local time. */
   timeZone?: string;
   /** Streamed Google calendar rail. */
   calendar?: ReactNode;
 }) {
   const todos = briefing ? briefingTodos(briefing) : [];
-  const waiting = figures.attention.length + todos.length;
+  const waiting =
+    figures.attention.length + todos.length + staleJobTabs.length + followUpDrafts.length;
   const summary = [
     waiting === 0 ? "Nothing needs you right now" : plural(waiting, "thing needs you", "things need you"),
     ...(briefing ? [syncStamp(briefing.lastNightlyRunAt, timeZone)] : []),
@@ -149,6 +171,10 @@ export function Dashboard({
                 <NeedsYou items={figures.attention} todos={todos} quietDays={quietDays} />
               )}
 
+              <StaleJobTabsCard tabs={staleJobTabs} />
+              <FollowUpDraftsCard drafts={followUpDrafts} />
+              <InterviewPrepAlertsCard packs={interviewPacks} />
+
               {empty && todos.length > 0 && <Welcome />}
 
               <SectionEyebrow index="02" label="Core Focus · Jobs & Learning" />
@@ -162,11 +188,12 @@ export function Dashboard({
               </div>
             </div>
 
-            {/* RIGHT: 20% Passive Segregated Summaries + Calendar */}
+            {/* RIGHT: 20% Passive Segregated Summaries + Weekend Arsenal + Calendar */}
             {hasRightRail && (
               <aside className="flex min-w-0 flex-col gap-5">
                 <SectionEyebrow index="03" label="30-Second Passive Digest" />
                 {briefing && <SignalsDigestRail data={briefing} />}
+                <WeekendArsenalRailCard picks={weekendPicks} />
                 {calendar}
               </aside>
             )}

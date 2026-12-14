@@ -11,6 +11,7 @@ import {
   RiInboxLine,
   RiMailCheckLine,
   RiSparkling2Line,
+  RiToolsLine,
 } from "@remixicon/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,12 +26,14 @@ import { Tab, TabList, TabPanel, Tabs } from "@/components/base/tabs/tabs";
 import { PAGE_CONTAINER_CLASS, PageHeader } from "@/components/page-header";
 import { toastResult } from "@/components/toast";
 import { BookmarkStatus } from "@/generated/prisma/enums";
+import type { ArsenalItem, WeekendPick } from "@/lib/automation/tools-arsenal";
 import { updateBookmarkStatusAction } from "@/lib/daily-briefing/actions";
 import type { MorningBriefingData } from "@/lib/daily-briefing/data";
 import type { RepoActivity } from "@/lib/github/sync";
 import { cx } from "@/utils/cx";
 
 import { BriefingSync } from "../morning-briefing";
+import { ToolsArsenalTab } from "./tools-arsenal-tab";
 
 export type SignalsBookmarkItem = {
   id: string;
@@ -48,6 +51,9 @@ export type SignalsData = {
   briefing: MorningBriefingData;
   repos: RepoActivity[];
   bookmarks: SignalsBookmarkItem[];
+  arsenalItems?: ArsenalItem[];
+  weekendPicks?: WeekendPick[];
+  uncategorizedCount?: number;
 };
 
 const plural = (count: number, one: string, many = `${one}s`) =>
@@ -77,7 +83,15 @@ function bookmarkHeadline(item: SignalsBookmarkItem): string {
 export function SignalsScreen({ data }: { data: SignalsData }) {
   const router = useRouter();
   const [mutating, startMutating] = useTransition();
-  const { briefing, repos, bookmarks } = data;
+  const {
+    briefing,
+    repos,
+    bookmarks,
+    arsenalItems = [],
+    weekendPicks = [],
+    uncategorizedCount = 0,
+  } = data;
+  const activeArsenalCount = arsenalItems.filter((i) => i.status === "saved").length;
   const { email, work, outreach } = briefing;
 
   const unreadBookmarks = bookmarks.filter((b) => b.status === BookmarkStatus.UNREAD);
@@ -121,6 +135,9 @@ export function SignalsScreen({ data }: { data: SignalsData }) {
             </Tab>
             <Tab id="bookmarks" icon={RiBookmarkLine} count={unreadBookmarks.length}>
               Bookmarks · Categorized
+            </Tab>
+            <Tab id="arsenal" icon={RiToolsLine} count={activeArsenalCount}>
+              Tools &amp; Repos
             </Tab>
           </TabList>
 
@@ -380,6 +397,15 @@ export function SignalsScreen({ data }: { data: SignalsData }) {
                 </AccordionItem>
               </Accordion>
             )}
+          </TabPanel>
+
+          {/* 4. TOOLS & REPOS ARSENAL */}
+          <TabPanel id="arsenal" className="flex flex-col gap-4">
+            <ToolsArsenalTab
+              items={arsenalItems}
+              weekendPicks={weekendPicks}
+              uncategorizedCount={uncategorizedCount}
+            />
           </TabPanel>
         </Tabs>
       </div>

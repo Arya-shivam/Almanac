@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { loadDraftResumeBullets } from "@/lib/automation/career-autopilot";
 import { loadProfile } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -10,12 +11,18 @@ export const metadata: Metadata = { title: "Profile" };
 
 /** The profile editor; the current section is in `?section=` (E4-1). */
 export default async function ProfilePage({ searchParams }: PageProps<"/profile">) {
-  const [{ section }, profile, settings] = await Promise.all([searchParams, loadProfile(), loadSettings()]);
+  const [{ section }, profile, settings, draftBullets] = await Promise.all([
+    searchParams,
+    loadProfile(),
+    loadSettings(),
+    loadDraftResumeBullets().catch(() => []),
+  ]);
   return (
     <ProfileEditor
       initial={profile}
       section={sectionFromParam(section)}
       order={{ experience: settings.experienceOrder, projects: settings.projectOrder, education: settings.educationOrder }}
+      draftBullets={draftBullets}
     />
   );
 }

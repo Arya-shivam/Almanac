@@ -20,6 +20,7 @@ import {
   type PaperSize,
   type Tone,
 } from "@/generated/prisma/enums";
+import type { InterviewPrepPack } from "@/lib/automation/career-autopilot";
 import { type Match, type Requirement, type Unit } from "@/lib/application-data";
 import { EMAIL_UNITS, WRITTEN_EMAIL_UNITS } from "@/lib/application-email";
 import { documentLabels } from "@/lib/document-labels";
@@ -56,6 +57,7 @@ import { ApplicationHeader } from "./application-header";
 import { ApplicationMenu } from "./application-menu";
 import { ConversationTab } from "./conversation-tab";
 import { EmailTab, type Attachments } from "./email-tab";
+import { InterviewPrepCard } from "./interview-prep-card";
 import type { GmailSender } from "./send-with-gmail";
 
 import { JobWatcher } from "./job-watcher";
@@ -160,6 +162,8 @@ export type ApplicationViewProps = {
   /** A reply still being written, e.g. since before a reload. */
   refining: string | null;
   suggestions: RefineSuggestions;
+  /** Auto-generated interview prep brief when the application enters Screening/Interview. */
+  prepPack?: InterviewPrepPack | null;
 };
 
 /**
@@ -196,6 +200,7 @@ export function ApplicationView({
   messages,
   refining,
   suggestions,
+  prepPack,
 }: ApplicationViewProps) {
   const router = useRouter();
   const [tab, setTab] = useState(initialTab);
@@ -657,6 +662,11 @@ export function ApplicationView({
         </TabsList>
       </ApplicationHeader>
       <div className="almanac-scroll-body flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-subtle @min-[780px]/page:overflow-hidden">
+      {prepPack && (
+        <div className="mx-5 mt-4 sm:mx-10">
+          <InterviewPrepCard pack={prepPack} />
+        </div>
+      )}
       {posting.opportunity && (
         <section aria-label="Manual application handoff" className="mx-5 my-4 flex flex-col gap-3 rounded-card border border-line-card bg-card px-4 py-3 sm:mx-10">
           <div className="flex flex-wrap items-center justify-between gap-3">

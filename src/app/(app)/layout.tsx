@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { after } from "next/server";
 
 import { AlmanacBootSplash } from "@/components/almanac-boot-splash";
+import { AutomationNotifier } from "@/components/automation-notifier";
 import { verifySession } from "@/lib/auth/session";
 import { isDesktopMode } from "@/lib/desktop-bootstrap";
 import { inboxCount } from "@/lib/google/inbox-data";
@@ -48,6 +49,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="almanac-shell relative flex min-h-screen bg-transparent">
       <AlmanacBootSplash />
+      <AutomationNotifier desktopMode={isDesktopMode()} />
       <ShaderBackdrop serverScheme={colorScheme} />
       <a
         href="#main"

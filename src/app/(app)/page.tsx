@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import {
+  loadAllInterviewPrepPacks,
+  loadFollowUpDrafts,
+} from "@/lib/automation/career-autopilot";
+import { loadWeekendArsenalPicks } from "@/lib/automation/tools-arsenal";
+import { loadChromeTabsSnapshot } from "@/lib/chrome/open-tabs";
 import { loadMorningBriefing } from "@/lib/daily-briefing/data";
 import { loadDashboard } from "@/lib/dashboard-data";
 import { waitingByApplication } from "@/lib/google/inbox-data";
@@ -27,16 +33,21 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   ]);
   const now = new Date();
   const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name, briefing] = await Promise.all([
-    loadDashboard({
-      period: settings.dashboardPeriod,
-      quietDays: settings.quietDays,
-      timeZone,
-      replies,
-    }),
-    loadProfileName(),
-    loadMorningBriefing(),
-  ]);
+  const [figures, name, briefing, chromeTabs, followUpDrafts, interviewPacks, weekendPicks] =
+    await Promise.all([
+      loadDashboard({
+        period: settings.dashboardPeriod,
+        quietDays: settings.quietDays,
+        timeZone,
+        replies,
+      }),
+      loadProfileName(),
+      loadMorningBriefing(),
+      loadChromeTabsSnapshot().catch(() => null),
+      loadFollowUpDrafts().catch(() => []),
+      loadAllInterviewPrepPacks().catch(() => []),
+      loadWeekendArsenalPicks(3).catch(() => []),
+    ]);
 
   return (
     <Dashboard
@@ -46,6 +57,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       quietDays={settings.quietDays}
       empty={figures.total === 0}
       briefing={briefing}
+      staleJobTabs={chromeTabs?.staleJobTabs ?? []}
+      followUpDrafts={followUpDrafts}
+      interviewPacks={interviewPacks}
+      weekendPicks={weekendPicks}
       timeZone={timeZone}
       calendar={
         <Suspense fallback={<CalendarSkeleton />}>

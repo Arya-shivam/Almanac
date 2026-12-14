@@ -1,6 +1,7 @@
 import "server-only";
 
 import { syncXBookmarks } from "@/lib/bookmarks/sync";
+import { scanChromeOpenTabs } from "@/lib/chrome/open-tabs";
 import { dayOf } from "@/lib/calendar-view";
 import { syncGitHubWork } from "@/lib/github/sync";
 import { zonedTime } from "@/lib/google/slots";
@@ -75,6 +76,10 @@ export async function runNightlyBriefingNow(range?: SyncRangeInput): Promise<Nig
 
     await refreshEmailDigest(range).catch((error) => {
       logServerError("nightly email digest", error);
+    });
+
+    await scanChromeOpenTabs().catch((error) => {
+      logServerError("nightly chrome open tabs", error);
     });
 
     await saveSettings({

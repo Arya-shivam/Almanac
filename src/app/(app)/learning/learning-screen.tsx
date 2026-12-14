@@ -6,6 +6,7 @@ import {
   RiBookmarkLine,
   RiBookOpenLine,
   RiCheckLine,
+  RiChromeLine,
   RiDeleteBinLine,
   RiFocus3Line,
   RiHistoryLine,
@@ -39,6 +40,7 @@ import {
   toggleLearningGoalAction,
   updateBookmarkStatusAction,
 } from "@/lib/daily-briefing/actions";
+import type { OpenChromeTab } from "@/lib/chrome/open-tabs";
 import type { ChromeProfileInfo, ChromeVisit } from "@/lib/learning/chrome-history";
 import type { SyncRangeInput } from "@/lib/sync-range";
 import { cx } from "@/utils/cx";
@@ -112,6 +114,7 @@ export function LearningScreen({
   goals,
   resources,
   studyBookmarks = [],
+  openStudyTabs = [],
 }: {
   digest: LearningDigestView | null;
   chromeProfiles: ChromeProfileInfo[];
@@ -119,6 +122,7 @@ export function LearningScreen({
   goals: GoalView[];
   resources: ResourceView[];
   studyBookmarks?: StudyBookmarkView[];
+  openStudyTabs?: OpenChromeTab[];
 }) {
   const router = useRouter();
   const [busy, startBusy] = useTransition();
@@ -370,54 +374,91 @@ export function LearningScreen({
                 )}
               </section>
 
-              {/* Quick-Launch Study Sites Rail */}
-              <aside className="neu-tray flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-headline-medium text-text-primary">Quick launch</h2>
-                  <Counter>{resources.length}</Counter>
-                </div>
-                <p className="text-caption-1-regular text-text-secondary">
-                  Jump directly into your pinned learning sites.
-                </p>
-                {resources.length === 0 ? (
-                  <div className="flex flex-col gap-2">
-                    {SUGGESTED_SITES.map((s) => (
-                      <Button
-                        key={s.url}
-                        variant="secondary"
-                        size="small"
-                        leadingIcon={RiAddLine}
-                        disabled={busy}
-                        onClick={() => quickAddSite(s)}
-                        className="justify-start"
-                      >
-                        {s.name} ({s.topic})
-                      </Button>
-                    ))}
+              {/* Quick-Launch Study Sites + Active Chrome Study Tabs Rail */}
+              <aside className="flex flex-col gap-5">
+                <section className="neu-tray flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-headline-medium text-text-primary">Quick launch</h2>
+                    <Counter>{resources.length}</Counter>
                   </div>
-                ) : (
-                  <ul className="flex flex-col gap-1.5">
-                    {resources.map((site) => (
-                      <li key={site.id}>
-                        <a
-                          href={site.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="neu-card-interactive flex items-center justify-between gap-2 rounded-xl border border-border-button-default bg-background-primary-default px-3 py-2 text-body-2-medium text-text-primary hover:border-border-button-hover hover:bg-background-primary-hover"
+                  <p className="text-caption-1-regular text-text-secondary">
+                    Jump directly into your pinned learning sites.
+                  </p>
+                  {resources.length === 0 ? (
+                    <div className="flex flex-col gap-2">
+                      {SUGGESTED_SITES.map((s) => (
+                        <Button
+                          key={s.url}
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiAddLine}
+                          disabled={busy}
+                          onClick={() => quickAddSite(s)}
+                          className="justify-start"
                         >
-                          <span className="truncate">{site.name}</span>
-                          <span className="flex shrink-0 items-center gap-1.5">
-                            {site.topic && (
+                          {s.name} ({s.topic})
+                        </Button>
+                      ))}
+                    </div>
+                  ) : (
+                    <ul className="flex flex-col gap-1.5">
+                      {resources.map((site) => (
+                        <li key={site.id}>
+                          <a
+                            href={site.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="neu-card-interactive flex items-center justify-between gap-2 rounded-xl border border-border-button-default bg-background-primary-default px-3 py-2 text-body-2-medium text-text-primary hover:border-border-button-hover hover:bg-background-primary-hover"
+                          >
+                            <span className="truncate">{site.name}</span>
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {site.topic && (
+                                <Chip variant="caption" color="soft">
+                                  {site.topic}
+                                </Chip>
+                              )}
+                              <RiArrowRightUpLine className="size-3.5 text-foreground-icon-tertiary" aria-hidden />
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                {openStudyTabs.length > 0 && (
+                  <section className="neu-tray flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <RiChromeLine className="size-4 text-text-accent" aria-hidden />
+                        <h2 className="text-headline-medium text-text-primary">Open in Chrome</h2>
+                      </div>
+                      <Counter>{openStudyTabs.length}</Counter>
+                    </div>
+                    <p className="text-caption-1-regular text-text-secondary">
+                      Study tabs detected in Chrome — safe to keep open while you learn.
+                    </p>
+                    <ul className="flex flex-col gap-1.5">
+                      {openStudyTabs.slice(0, 8).map((tab) => (
+                        <li key={tab.id}>
+                          <a
+                            href={tab.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="neu-card-interactive flex items-center justify-between gap-2 rounded-xl border border-border-button-default bg-background-primary-default px-3 py-2 text-body-2-medium text-text-primary hover:border-border-button-hover hover:bg-background-primary-hover"
+                          >
+                            <span className="truncate">{tab.title}</span>
+                            <span className="flex shrink-0 items-center gap-1.5">
                               <Chip variant="caption" color="soft">
-                                {site.topic}
+                                {tab.sourceHint}
                               </Chip>
-                            )}
-                            <RiArrowRightUpLine className="size-3.5 text-foreground-icon-tertiary" aria-hidden />
-                          </span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
+                              <RiArrowRightUpLine className="size-3.5 text-foreground-icon-tertiary" aria-hidden />
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
               </aside>
             </div>

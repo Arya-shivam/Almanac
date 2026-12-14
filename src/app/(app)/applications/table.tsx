@@ -3,12 +3,16 @@
 import { Building2, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 
+import { Chip } from "@/components/base/badges/chip";
 import { PAGE_CONTAINER_CLASS } from "@/components/page-header";
+import { toast, toastResult } from "@/components/toast";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import type { ApplicationRow } from "@/lib/applications-data";
 import { NATURAL_ORDER, type Sort, type SortKey } from "@/lib/applications-list";
+import { undoAutoAddedApplicationAction } from "@/lib/automation/actions";
 import { cn } from "@/lib/cn";
 import { STATUSES } from "@/lib/status";
 
@@ -55,6 +59,17 @@ export function Table({
   onMove: (row: ApplicationRow, to: ApplicationStatus) => void;
 }) {
   const router = useRouter();
+  const [undoing, startUndo] = useTransition();
+
+  const onUndoAutoAdded = (row: ApplicationRow) =>
+    startUndo(async () => {
+      const res = toastResult(await undoAutoAddedApplicationAction({ id: row.id }));
+      if (res.ok) {
+        toast(`Removed auto-added ${row.company || row.role} (won't re-import)`);
+        router.refresh();
+      }
+    });
+
   return (
     // Relative, so screen-reader-only text is clipped with the table.
     <div className={cn(PAGE_CONTAINER_CLASS, "pb-16")}>
@@ -110,9 +125,33 @@ export function Table({
                       <Link href={`/applications/${row.id}`} className="block truncate text-[13.5px] font-semibold text-ink hover:text-primary-text">
                         {row.role}
                       </Link>
-                      <span className="block truncate text-[12px] text-muted">
-                        {row.company}
-                        {row.archived && <span className="ml-2 rounded-[6px] bg-track px-1.5 py-0.5 text-[11px] font-medium">Archived</span>}
+                      <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+                        <span className="truncate">{row.company}</span>
+                        {row.archived && <span className="rounded-[6px] bg-track px-1.5 py-0.5 text-[11px] font-medium">Archived</span>}
+                        {row.autoAdded && (
+                          <>
+                            <Chip
+                              variant="caption"
+                              color={
+                                row.autoAdded.kind === "bookmark"
+                                  ? "lime"
+                                  : row.autoAdded.kind === "email"
+                                    ? "blue"
+                                    : "purple"
+                              }
+                            >
+                              {row.autoAdded.label}
+                            </Chip>
+                            <button
+                              type="button"
+                              disabled={undoing}
+                              onClick={() => onUndoAutoAdded(row)}
+                              className="text-[11px] font-medium text-text-tertiary underline-offset-2 hover:text-text-primary hover:underline disabled:opacity-50"
+                            >
+                              Undo
+                            </button>
+                          </>
+                        )}
                       </span>
                     </div>
                   </div>

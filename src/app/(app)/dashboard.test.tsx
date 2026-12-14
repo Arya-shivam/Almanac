@@ -19,6 +19,7 @@ vi.mock("./actions", () => ({
   rememberQuietDays: vi.fn(async () => ({ ok: true, data: null })),
 }));
 vi.mock("@/lib/daily-briefing/actions", () => ({}));
+vi.mock("@/lib/automation/actions", () => ({}));
 vi.mock("@/lib/google/actions", () => ({}));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 vi.mock("@paper-design/shaders-react", () => ({
