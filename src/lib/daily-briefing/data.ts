@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AgentCandidateStatus, BookmarkStatus, ColdEmailStatus, DigestKind, EmailDirection } from "@/generated/prisma/enums";
+import { isJobAlertOrPromoEmail } from "@/lib/google/job-alert-filter";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -162,6 +163,7 @@ export async function loadMorningBriefing(): Promise<MorningBriefingData> {
 
   const emailDigest = latestOf(DigestKind.EMAIL);
   const usefulEmails = recentUsefulEmails
+    .filter((m) => !isJobAlertOrPromoEmail(m))
     .filter((m) => m.useful !== false || m.applicationId !== null || m.coldEmailId !== null || m.fromSpam)
     .map((m) => ({
       id: m.id,

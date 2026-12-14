@@ -12,8 +12,10 @@ import {
 import { getAiProvider } from "@/lib/ai";
 import { isAiConfigured } from "@/lib/ai/config";
 import { sendDesktopNotification } from "@/lib/desktop-notify";
+import { isJobAlertOrPromoEmail } from "@/lib/google/job-alert-filter";
 import { logServerError } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
+import { extractAllEmails, extractAllUrls } from "@/lib/text-links";
 import { z } from "zod";
 
 export const AUTOMATION_DISMISSED_SOURCES_KEY = "automation.dismissedSources";
@@ -140,26 +142,22 @@ export async function undoAutoAddedApplication(applicationId: string): Promise<{
 
 // ─── Pure Extraction & Classification Helpers (unit-tested) ───────────────────
 
-const EMAIL_ADDR_RE = /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/;
-const URL_RE = /https?:\/\/[^\s<>()]+/gi;
+export function extractHiringEmails(text: string): string[] {
+  return extractAllEmails(text);
+}
 
 export function extractHiringEmail(text: string): string | null {
-  const m = EMAIL_ADDR_RE.exec(text);
-  if (!m) return null;
-  const addr = m[1]!.toLowerCase();
-  if (addr.endsWith(".png") || addr.endsWith(".jpg") || addr.endsWith(".svg")) return null;
-  return addr;
+  return extractHiringEmails(text)[0] ?? null;
+}
+
+export function extractExternalJobUrls(text: string): string[] {
+  return extractAllUrls(text).filter(
+    (clean) => !/^https?:\/\/(t\.co|x\.com|twitter\.com|pic\.twitter\.com)\//i.test(clean),
+  );
 }
 
 export function extractExternalJobUrl(text: string, fallbackUrl: string): string {
-  const matches = text.match(URL_RE) ?? [];
-  for (const raw of matches) {
-    const clean = raw.replace(/[.,);!?]+$/, "");
-    if (!/^https?:\/\/(t\.co|x\.com|twitter\.com|pic\.twitter\.com)\//i.test(clean)) {
-      return clean;
-    }
-  }
-  return fallbackUrl;
+  return extractExternalJobUrls(text)[0] ?? fallbackUrl;
 }
 
 const ROLE_PATTERNS = [
@@ -184,11 +182,16 @@ export function extractBookmarkJobDetails(input: {
   company: string;
   role: string;
   postingUrl: string;
+  postingUrls: string[];
   hiringEmail: string | null;
+  hiringEmails: string[];
 } {
   const combined = `${input.summary}\n${input.text}`;
-  const hiringEmail = extractHiringEmail(combined);
-  const postingUrl = extractExternalJobUrl(input.text, input.url);
+  const hiringEmails = extractHiringEmails(combined);
+  const hiringEmail = hiringEmails[0] ?? null;
+  const externalUrls = extractExternalJobUrls(input.text);
+  const postingUrl = externalUrls[0] ?? input.url;
+  const postingUrls = externalUrls.length > 0 ? externalUrls : [input.url];
 
   let role = "";
   for (const re of ROLE_PATTERNS) {
@@ -225,7 +228,7 @@ export function extractBookmarkJobDetails(input: {
     company = (input.authorName || input.authorHandle.replace(/^@/, "") || "X Lead").trim();
   }
 
-  return { company, role, postingUrl, hiringEmail };
+  return { company, role, postingUrl, postingUrls, hiringEmail, hiringEmails };
 }
 
 export type EmailJobIntent = {
@@ -240,7 +243,7 @@ const APPLIED_CONFIRM_RE =
   /\b(thank you for applying|thanks for applying|we(?:'ve| have)? received your application|application (?:received|submitted|confirmed|confirmation)|successfully applied|you applied to|your application to|application has been received)\b/i;
 
 const PENDING_JOB_RE =
-  /\b(complete your application|finish your application|incomplete application|pending application|action required.*(?:application|assessment|coding|challenge|interview|profile)|reminder.*(?:complete|finish|submit).*(?:application|assessment)|take[- ]?home|coding challenge|online assessment|hackerrank|codesignal|codility|karat)\b/i;
+  /\b(continue your application|saved a draft of your job application|return to complete and submit|finish submitting your application|complete your application|finish your application|incomplete application|pending application|action required.*(?:application|assessment|coding|challenge|interview|profile)|reminder.*(?:complete|finish|submit).*(?:application|assessment)|take[- ]?home|coding challenge|online assessment|hackerrank|codesignal|codility|karat)\b/i;
 
 const OUTGOING_APPLY_RE =
   /\b(application for|applying for|my resume|attached my resume|interested in the .*role|reaching out about the .*position|software engineer|backend engineer|full[- ]?stack|sde)\b/i;
@@ -320,8 +323,18 @@ export function detectEmailJobIntent(input: {
 }): EmailJobIntent | null {
   const text = `${input.subject}\n${input.body.slice(0, 1500)}`;
 
-  // Drop mass job-alert digests (these are NOT applied/pending applications)
-  if (input.direction === EmailDirection.INCOMING && NOISE_SENDER_RE.test(text)) {
+  // Drop mass job-alert digests & ad blasts (these are NOT applied/pending applications)
+  if (
+    input.direction === EmailDirection.INCOMING &&
+    (NOISE_SENDER_RE.test(text) ||
+      isJobAlertOrPromoEmail({
+        fromName: input.fromName,
+        fromAddress: input.fromAddress,
+        subject: input.subject,
+        body: input.body,
+        category: input.category,
+      }))
+  ) {
     return null;
   }
 
@@ -534,13 +547,21 @@ export async function routeHiringBookmarksToPipeline(): Promise<{
     seenSources.add(sourceKey);
     if (normalizedUrl) existingUrls.add(normalizedUrl);
 
-    // If the hiring tweet includes an email address, also stage an outreach draft!
-    if (details.hiringEmail && !existingOutreachEmails.has(details.hiringEmail)) {
+    // If the hiring tweet includes one or more email addresses, stage an outreach draft for each unique email (up to 5)!
+    const emailsToDraft = [
+      ...new Set([
+        ...details.hiringEmails,
+        ...(details.hiringEmail ? [details.hiringEmail] : []),
+      ]),
+    ].slice(0, 5);
+    let draftedForBookmark = 0;
+    for (const emailAddr of emailsToDraft) {
+      if (existingOutreachEmails.has(emailAddr)) continue;
       await prisma.coldEmail
         .create({
           data: {
             toName: bookmark.authorName || "",
-            toEmail: details.hiringEmail,
+            toEmail: emailAddr,
             company: details.company,
             role: details.role,
             subject: `Application for ${details.role} at ${details.company}`,
@@ -550,17 +571,21 @@ export async function routeHiringBookmarksToPipeline(): Promise<{
           },
         })
         .catch((err) => logServerError("auto-route bookmark outreach draft", err));
-      existingOutreachEmails.add(details.hiringEmail);
+      existingOutreachEmails.add(emailAddr);
       createdOutreach++;
+      draftedForBookmark++;
     }
 
     alerts.push({
       id: `alert:${sourceKey}`,
       kind: "bookmark_job",
       title: `Hiring bookmark added: ${created.company}`,
-      body: details.hiringEmail
-        ? `${created.role} added to Jobs Pipeline (Pending) + email draft prepared for ${details.hiringEmail}.`
-        : `${created.role} added to Jobs Pipeline (Pending).`,
+      body:
+        draftedForBookmark > 1
+          ? `${created.role} added to Jobs Pipeline (Pending) + ${draftedForBookmark} outreach drafts prepared.`
+          : details.hiringEmail
+            ? `${created.role} added to Jobs Pipeline (Pending) + email draft prepared for ${details.hiringEmail}.`
+            : `${created.role} added to Jobs Pipeline (Pending).`,
       href: `/applications/${created.id}`,
       applicationId: created.id,
       createdAt: new Date().toISOString(),

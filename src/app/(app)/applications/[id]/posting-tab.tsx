@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useId } from "react";
 
 import { FactList } from "@/components/fact-list";
+import { LinkifiedText } from "@/components/linkified-text";
 import { MatchRows } from "@/components/match-rows";
 import type { Match, Requirement } from "@/lib/application-data";
 import type { OpportunityMetadata } from "@/lib/opportunities";
 import type { FactItem } from "@/lib/profile";
+import { extractAllEmails, extractAllUrls } from "@/lib/text-links";
 
 import { sectionHref } from "../../profile/sections";
 
@@ -45,6 +47,7 @@ export function PostingTab({
   onAddSkill,
   facts,
   setFacts,
+  footer,
 }: {
   applicationId: string;
   posting: PostingData;
@@ -53,8 +56,12 @@ export function PostingTab({
   onAddSkill: (index: number, skill: string) => void;
   facts: FactItem[];
   setFacts: (change: (facts: FactItem[]) => FactItem[]) => void;
+  footer?: React.ReactNode;
 }) {
   const factsHint = useId();
+  const detectedUrls = extractAllUrls(`${posting.url}\n${posting.text}`);
+  const detectedEmails = extractAllEmails(posting.text);
+  const hasMultipleContacts = detectedUrls.length > 1 || detectedEmails.length > 0;
   return (
     <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-10 max-sm:px-4 pt-11 pb-16">
       <section
@@ -107,13 +114,59 @@ export function PostingTab({
         <div className={match && match.items.length > 0 ? "flex flex-col gap-2.5 border-t border-line pt-5" : "flex flex-col gap-2.5"}>
           <h2 className="text-field font-medium">{posting.opportunity?.version === 2 && posting.opportunity.evidenceKind === "search-result" ? "Indexed snippet · partial evidence" : posting.opportunity ? "Captured posting snapshot" : "Original posting"}</h2>
           {posting.opportunity && <p className="text-sm text-muted">{posting.opportunity.version === 2 && posting.opportunity.evidenceKind === "search-result" ? "Partial indexed evidence, not a full job description or live vacancy check." : "Saved evidence, not a live vacancy check."} Matched skills: {posting.opportunity.matchedSkills.join(", ") || "None recorded"}.</p>}
+          {hasMultipleContacts && (
+            <div className="flex flex-col gap-2 rounded-xl border border-line bg-canvas/60 px-3.5 py-3">
+              <span className="text-caption-1-semibold tracking-wider text-muted uppercase">
+                Links &amp; contacts in this post
+              </span>
+              {detectedUrls.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {detectedUrls.map((url) => (
+                    <a
+                      key={url}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex max-w-full items-center gap-1 rounded-lg border border-line-card bg-card px-2.5 py-1 text-xs font-medium text-text-accent hover:border-text-accent/50 hover:underline"
+                    >
+                      <span className="truncate">{shortLink(url)}</span>
+                      <span aria-hidden="true">↗</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+              {detectedEmails.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {detectedEmails.map((email) => (
+                    <a
+                      key={email}
+                      href={`mailto:${email}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-line-card bg-card px-2.5 py-1 text-xs font-medium text-text-primary hover:border-text-accent/50 hover:text-text-accent"
+                    >
+                      <span>✉</span>
+                      <span>{email}</span>
+                    </a>
+                  ))}
+                  <Link
+                    href="/outreach"
+                    className="ml-1 text-xs font-medium text-text-accent hover:underline"
+                  >
+                    Open outreach drafts →
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
           {posting.text.trim() ? (
-            <p className="text-sm leading-[1.65] whitespace-pre-wrap text-document">{posting.text}</p>
+            <p className="text-sm leading-[1.65] whitespace-pre-wrap text-document">
+              <LinkifiedText text={posting.text} />
+            </p>
           ) : (
             <p className="text-sm text-muted">No posting was saved with this application.</p>
           )}
         </div>
       </div>
+      {footer && <div className="w-full max-w-[640px]">{footer}</div>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 
 import { toastWithUndo } from "@/components/change-status";
+import { LinkifiedText } from "@/components/linkified-text";
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -84,7 +85,9 @@ function Message({ email, aiReady, timeZone, initiallyOpen }: { email: EmailView
       {open && (
         <div className="flex flex-col gap-4 px-6 pb-5">
           {email.subject && <p className="text-meta text-muted">{email.subject}</p>}
-          <div className="text-field leading-[1.6] break-words whitespace-pre-wrap">{email.body || <span className="text-muted">No text.</span>}</div>
+          <div className="text-field leading-[1.6] break-words whitespace-pre-wrap">
+            {email.body ? <LinkifiedText text={email.body} /> : <span className="text-muted">No text.</span>}
+          </div>
           {!outgoing && <Reading email={email} aiReady={aiReady} timeZone={timeZone} />}
         </div>
       )}

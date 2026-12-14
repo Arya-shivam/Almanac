@@ -22,6 +22,7 @@ import { googleConnection, loadGoogleAccounts } from "./account";
 import { pullInterviewEvents } from "./availability";
 import { GoogleError } from "./errors";
 import { currentHistoryId, getMessage, messagesSince, searchMessages, type ReadMail } from "./gmail";
+import { isJobAlertOrPromoEmail } from "./job-alert-filter";
 import { matchMail, worthSuggesting, type MatchableApplication } from "./matching";
 import { hasScopes } from "./oauth";
 import { parseAddress, stripQuoted } from "./mime";
@@ -284,7 +285,18 @@ async function runSyncForAccount({
       ? (coldEmails.byThread.get(mail.threadId) ?? coldEmails.byRecipient.get(from.address.toLowerCase()) ?? null)
       : (coldEmails.byThread.get(mail.threadId) ?? null);
 
+    const isJobAlert =
+      !outgoing &&
+      isJobAlertOrPromoEmail({
+        fromName: from.name,
+        fromAddress: from.address,
+        subject: mail.subject,
+        body: mail.text,
+      });
+
     if (isSpam) {
+      // Never rescue automated job-alert ad digests from Spam
+      if (isJobAlert) continue;
       // Only rescue spam if it matches a known application/cold email OR looks hiring/recruiter-related.
       const looksRelevant = Boolean(match || coldEmailId || SPAM_RESCUE_PATTERN.test(`${mail.subject}\n${mail.text.slice(0, 1200)}`));
       if (outgoing || !looksRelevant) continue;
@@ -301,8 +313,8 @@ async function runSyncForAccount({
         gmailId: mail.id,
         threadId: mail.threadId,
         googleAccountId: accountId,
-        applicationId: match?.applicationId ?? null,
-        coldEmailId,
+        applicationId: isJobAlert ? null : (match?.applicationId ?? null),
+        coldEmailId: isJobAlert ? null : coldEmailId,
         direction: outgoing ? EmailDirection.OUTGOING : EmailDirection.INCOMING,
         fromName: from.name,
         fromAddress: from.address,
@@ -312,14 +324,15 @@ async function runSyncForAccount({
         body,
         sentAt: mail.date,
         fromSpam: isSpam,
-        // Your own messages need no answer.
-        handledAt: outgoing ? mail.date : null,
+        ...(isJobAlert ? { useful: false, category: "job_alert" } : {}),
+        // Your own messages & job-alert ad digests need no answer.
+        handledAt: outgoing || isJobAlert ? mail.date : null,
       },
       update: {},
     });
 
-    if (match) threads.set(mail.threadId, match.applicationId);
-    if (coldEmailId && !outgoing) {
+    if (match && !isJobAlert) threads.set(mail.threadId, match.applicationId);
+    if (coldEmailId && !outgoing && !isJobAlert) {
       await prisma.coldEmail
         .updateMany({
           where: { id: coldEmailId, status: ColdEmailStatus.SENT },
@@ -329,7 +342,7 @@ async function runSyncForAccount({
     }
     counts.kept++;
     if (isSpam) counts.rescuedFromSpam++;
-    if (!outgoing) {
+    if (!outgoing && !isJobAlert) {
       kept.push({
         id: created.id,
         from: [from.name, `<${from.address}>`].filter(Boolean).join(" "),

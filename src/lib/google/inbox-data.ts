@@ -3,6 +3,7 @@ import "server-only";
 import type { ApplicationStatus, EmailDirection, ReplyKind } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 
+import { isJobAlertOrPromoEmail } from "./job-alert-filter";
 import { questionsSchema } from "./sync";
 
 // What the inbox and an application's Conversation tab show (E15-3).
@@ -136,8 +137,8 @@ export async function loadInbox(): Promise<Inbox> {
     }),
   ]);
   return {
-    waiting: waiting.map(view),
-    unmatched: unmatched.map(view),
+    waiting: waiting.map(view).filter((m) => !isJobAlertOrPromoEmail(m)),
+    unmatched: unmatched.map(view).filter((m) => !isJobAlertOrPromoEmail(m)),
     updates: updates.map(view),
     noise: noise.map(view),
   };
@@ -148,15 +149,25 @@ export async function inboxCount(): Promise<number> {
   return prisma.emailMessage.count({ where: { direction: "INCOMING", handledAt: null, dismissedAt: null } });
 }
 
-/** Per application: replies waiting for an answer, for the dashboard. */
+/** Per application: replies waiting for an answer, for the dashboard ("Needs you today"). */
 export async function waitingByApplication(): Promise<Map<string, { count: number; summary: string }>> {
   const rows = await prisma.emailMessage.findMany({
     where: { direction: "INCOMING", applicationId: { not: null }, handledAt: null, dismissedAt: null },
     orderBy: { sentAt: "desc" },
-    select: { applicationId: true, summary: true, fromName: true },
+    select: {
+      applicationId: true,
+      summary: true,
+      fromName: true,
+      fromAddress: true,
+      subject: true,
+      body: true,
+      category: true,
+    },
   });
   const map = new Map<string, { count: number; summary: string }>();
   for (const row of rows) {
+    // Never surface automated job-alert ad digests in "Needs you today"
+    if (isJobAlertOrPromoEmail(row)) continue;
     const entry = map.get(row.applicationId!);
     if (entry) entry.count++;
     else map.set(row.applicationId!, { count: 1, summary: row.summary || `${row.fromName || "They"} wrote back.` });

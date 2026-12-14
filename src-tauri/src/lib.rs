@@ -27,7 +27,7 @@ use crate::x_auth::XAuthManager;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{webview::NewWindowResponse, AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Mutex;
 
@@ -80,12 +80,14 @@ pub fn run() {
             // GitHub OAuth, job postings) always open in the user's system browser
             // (RFC 8252 / ADR-007).
             let nav_handle = app_handle.clone();
+            let new_win_handle = app_handle.clone();
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Almanac")
                 .inner_size(1340.0, 860.0)
                 .min_inner_size(960.0, 640.0)
                 .center()
                 .on_navigation(move |url| handle_navigation(&nav_handle, url, app_port))
+                .on_new_window(move |url, _features| handle_new_window(&new_win_handle, &url, app_port))
                 .build()?;
 
             // Hide to tray when user clicks [X] after boot succeeds (ADR-006).
@@ -313,16 +315,32 @@ fn is_internal_url(url: &Url, app_port: u16) -> bool {
 }
 
 /// Allows splash assets and our own loopback port inside WebView; routes every
-/// external http(s) URL (OAuth consent, job postings) to the OS system browser.
+/// external http(s) and mailto URL (OAuth consent, job postings, emails) to the OS system browser.
 fn handle_navigation<R: Runtime>(app: &AppHandle<R>, url: &Url, app_port: u16) -> bool {
     if is_internal_url(url, app_port) {
         return true;
     }
-    if matches!(url.scheme(), "https" | "http") {
+    if matches!(url.scheme(), "https" | "http" | "mailto") {
         let _ = app.opener().open_url(url.as_str(), None::<&str>);
         return false;
     }
     false
+}
+
+/// Intercepts `target="_blank"` / `window.open()` requests in WebView2/WKWebView:
+/// external http(s)/mailto links always open in the user's default browser outside Almanac
+/// instead of spawning a secondary in-app WebView popup window.
+fn handle_new_window<R: Runtime>(app: &AppHandle<R>, url: &Url, app_port: u16) -> NewWindowResponse<R> {
+    if is_internal_url(url, app_port) {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.navigate(url.clone());
+        }
+        return NewWindowResponse::Deny;
+    }
+    if matches!(url.scheme(), "https" | "http" | "mailto") {
+        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    }
+    NewWindowResponse::Deny
 }
 
 fn update_splash_status<R: Runtime>(app: &AppHandle<R>, message: &str) {
@@ -358,6 +376,7 @@ mod unit_tests {
         assert!(is_internal_url(&Url::parse("blob:http://127.0.0.1:3030/abc").unwrap(), 3030));
         assert!(!is_internal_url(&Url::parse("http://127.0.0.1:9999/other").unwrap(), 3030));
         assert!(!is_internal_url(&Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap(), 3030));
+        assert!(!is_internal_url(&Url::parse("mailto:hiring@example.com").unwrap(), 3030));
     }
 
     #[test]

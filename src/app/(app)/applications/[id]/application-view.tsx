@@ -662,11 +662,6 @@ export function ApplicationView({
         </TabsList>
       </ApplicationHeader>
       <div className="almanac-scroll-body flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-subtle @min-[780px]/page:overflow-hidden">
-      {prepPack && (
-        <div className="mx-5 mt-4 sm:mx-10">
-          <InterviewPrepCard pack={prepPack} />
-        </div>
-      )}
       {posting.opportunity && (
         <section aria-label="Manual application handoff" className="mx-5 my-4 flex flex-col gap-3 rounded-card border border-line-card bg-card px-4 py-3 sm:mx-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -768,7 +763,13 @@ export function ApplicationView({
         </TabsContent>
 
         <TabsContent value="conversation" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
-          <ConversationTab emails={gmail?.emails ?? []} aiReady={aiReady} timeZone={timeZone} reading={gmail?.reading ?? false} />
+          <ConversationTab
+            emails={gmail?.emails ?? []}
+            aiReady={aiReady}
+            timeZone={timeZone}
+            reading={gmail?.reading ?? false}
+            footer={prepPack ? <InterviewPrepCard pack={prepPack} /> : undefined}
+          />
         </TabsContent>
 
         <TabsContent value="posting" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
@@ -780,6 +781,7 @@ export function ApplicationView({
             onAddSkill={(index) => addSkill(index)}
             facts={facts}
             setFacts={setFacts}
+            footer={prepPack ? <InterviewPrepCard pack={prepPack} /> : undefined}
           />
         </TabsContent>
 
