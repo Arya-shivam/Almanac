@@ -25,6 +25,8 @@ export const GET = route(async () => {
       "content-disposition": `inline; filename="${uploaded.fileName.replace(/["\\]/g, "")}"; filename*=UTF-8''${encoded}`,
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
+      "x-frame-options": "SAMEORIGIN",
+      "content-security-policy": "frame-ancestors 'self'",
     },
   });
 });
