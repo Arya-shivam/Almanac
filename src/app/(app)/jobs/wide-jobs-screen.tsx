@@ -1,0 +1,534 @@
+"use client";
+
+import {
+  RiAddLine,
+  RiArrowRightUpLine,
+  RiBriefcase4Line,
+  RiCheckLine,
+  RiGlobalLine,
+  RiMapPinLine,
+  RiSearchLine,
+  RiSparkling2Line,
+  RiTimeLine,
+} from "@remixicon/react";
+import Link from "next/link";
+import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
+
+import { Chip, type ChipColor } from "@/components/base/badges/chip";
+import { Button, ButtonLink } from "@/components/base/buttons/button";
+import { PAGE_CONTAINER_CLASS, PageHeader } from "@/components/page-header";
+import { toastResult } from "@/components/toast";
+import { Input } from "@/components/ui/input";
+import type {
+  WideJobChannelId,
+  WideJobResult,
+  WideJobSearchResponse,
+  WideTimeframe,
+} from "@/lib/job-search/wide-search";
+import { cx } from "@/utils/cx";
+
+import { runWideJobSearchAction, saveWideJobToPipelineAction } from "./wide-actions";
+
+const TIMEFRAME_OPTIONS: ReadonlyArray<{ value: WideTimeframe; label: string }> = [
+  { value: "24h", label: "Past 24 hours" },
+  { value: "3d", label: "Past 3 days" },
+  { value: "7d", label: "Past 7 days" },
+  { value: "30d", label: "Past 30 days" },
+  { value: "any", label: "Any time" },
+];
+
+const QUICK_ROLES = [
+  "Software Engineer",
+  "Backend Engineer",
+  "Full Stack Engineer",
+  "AI Engineer",
+  "Frontend Engineer",
+  "DevOps Engineer",
+];
+
+const CHANNEL_COLOR: Record<WideJobChannelId, ChipColor> = {
+  yc: "orange",
+  greenhouse: "lime",
+  ashby: "purple",
+  lever: "cyan",
+  remotive: "blue",
+  himalayas: "blue",
+  remoteok: "orange",
+  jobicy: "soft",
+  arbeitnow: "soft",
+  wwr: "cyan",
+  hn: "yellow",
+  x_bookmarks: "orange",
+};
+
+function formatAge(iso: string | null): string {
+  if (!iso) return "Active";
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return "New";
+  const hours = Math.floor(ms / 3_600_000);
+  if (hours < 1) return "Just now";
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "1d ago";
+  if (days < 30) return `${days}d ago`;
+  return `${Math.floor(days / 30)}mo ago`;
+}
+
+function externalBoardLinks(query: string, location: string, timeframe: WideTimeframe) {
+  const q = encodeURIComponent(query.trim() || "Software Engineer");
+  const loc = encodeURIComponent(location.trim() || "India");
+  const tpr =
+    timeframe === "24h"
+      ? "r86400"
+      : timeframe === "3d"
+        ? "r259200"
+        : timeframe === "7d"
+          ? "r604800"
+          : "r2592000";
+  return [
+    {
+      label: "LinkedIn Jobs",
+      href: `https://www.linkedin.com/jobs/search/?keywords=${q}&location=${loc}&f_TPR=${tpr}&sortBy=DD`,
+    },
+    {
+      label: "Wellfound",
+      href: `https://wellfound.com/jobs?query=${q}`,
+    },
+    {
+      label: "Naukri",
+      href: `https://www.naukri.com/${encodeURIComponent((query.trim() || "software-engineer").toLowerCase().replace(/\s+/g, "-"))}-jobs`,
+    },
+    {
+      label: "YC Jobs",
+      href: `https://www.workatastartup.com/jobs?query=${q}`,
+    },
+  ];
+}
+
+/**
+ * Wide Job Search (/jobs):
+ * Zero-key, zero-error, relevance-ranked live search across 11 official public ATS & job board APIs
+ * (Greenhouse, Ashby, Lever, Remotive, Himalayas, RemoteOK, Jobicy, Arbeitnow, WWR, HN Hiring, X Bookmarks)
+ * plus 1-click Chrome deep links for logged-in LinkedIn / Wellfound / Naukri browsing.
+ */
+export function WideJobsScreen({
+  defaultQuery,
+  defaultLocation,
+  hasMonidOption,
+  hasClassicOption,
+}: {
+  defaultQuery: string;
+  defaultLocation: string;
+  hasMonidOption: boolean;
+  hasClassicOption: boolean;
+}) {
+  const [query, setQuery] = useState(defaultQuery || "Software Engineer");
+  const [location, setLocation] = useState(defaultLocation || "Bengaluru");
+  const [timeframe, setTimeframe] = useState<WideTimeframe>("7d");
+  const [remoteFriendly, setRemoteFriendly] = useState(true);
+  const [selectedChannel, setSelectedChannel] = useState<WideJobChannelId | "all">("all");
+  const [data, setData] = useState<WideJobSearchResponse | null>(null);
+  const [savedMap, setSavedMap] = useState<Record<string, string>>({});
+  const [searching, startSearching] = useTransition();
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const runSearch = (overrides?: {
+    query?: string;
+    location?: string;
+    timeframe?: WideTimeframe;
+    remoteFriendly?: boolean;
+  }) => {
+    const q = (overrides?.query ?? query).trim() || "Software Engineer";
+    const loc = (overrides?.location ?? location).trim();
+    const tf = overrides?.timeframe ?? timeframe;
+    const rf = overrides?.remoteFriendly ?? remoteFriendly;
+    startSearching(async () => {
+      const res = toastResult(
+        await runWideJobSearchAction({
+          query: q,
+          location: loc,
+          timeframe: tf,
+          remoteFriendly: rf,
+          limit: 80,
+        }),
+      );
+      if (res.ok) {
+        setData(res.data);
+        setSelectedChannel("all");
+      }
+    });
+  };
+
+  // Auto-run once on initial open so the user immediately sees relevant live jobs
+  useEffect(() => {
+    runSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    runSearch();
+  };
+
+  const saveToPipeline = async (job: WideJobResult) => {
+    setSavingId(job.id);
+    try {
+      const res = toastResult(
+        await saveWideJobToPipelineAction({
+          id: job.id,
+          title: job.title,
+          company: job.company,
+          location: job.location,
+          url: job.url,
+          description: job.description,
+          channelLabel: job.channelLabel,
+        }),
+      );
+      if (res.ok) {
+        setSavedMap((prev) => ({ ...prev, [job.id]: res.data.applicationId }));
+      }
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const visibleResults = useMemo(() => {
+    if (!data) return [];
+    if (selectedChannel === "all") return data.results;
+    return data.results.filter((r) => r.channel === selectedChannel);
+  }, [data, selectedChannel]);
+
+  const activeChannels = useMemo(
+    () => (data?.channelStats ?? []).filter((c) => c.count > 0),
+    [data],
+  );
+
+  const boardLinks = useMemo(
+    () => externalBoardLinks(query, location, timeframe),
+    [query, location, timeframe],
+  );
+
+  return (
+    <PageHeader
+      title="Find jobs"
+      description="Wide zero-key search across YC actively hiring startups, 50+ direct company ATS boards (Greenhouse, Ashby, Lever), global remote boards, Hacker News Hiring, and your X bookmarks — ranked by fit to your profile."
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <ButtonLink href="/jobs/opportunities" variant="secondary" size="small">
+            Saved leads
+          </ButtonLink>
+          {hasMonidOption && (
+            <ButtonLink href="/jobs?mode=monid" variant="ghost" size="small">
+              Monid paid search
+            </ButtonLink>
+          )}
+          {hasClassicOption && (
+            <ButtonLink href="/jobs?mode=classic" variant="ghost" size="small">
+              Classic source
+            </ButtonLink>
+          )}
+        </div>
+      }
+    >
+      <div className={cx(PAGE_CONTAINER_CLASS, "flex flex-col gap-5 pb-16")}>
+        {/* Search Controls Tray */}
+        <form
+          onSubmit={handleSubmit}
+          className="neu-tray flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
+        >
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_180px_auto]">
+            <label className="flex flex-col gap-1">
+              <span className="text-caption-1-semibold text-text-secondary">Role or stack</span>
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="e.g. Software Engineer, Backend, Full Stack, AI Engineer"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-caption-1-semibold text-text-secondary">
+                Location (blank = worldwide)
+              </span>
+              <Input
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="e.g. Bengaluru, India, Remote"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-caption-1-semibold text-text-secondary">Posted within</span>
+              <select
+                value={timeframe}
+                onChange={(e) => {
+                  const next = e.target.value as WideTimeframe;
+                  setTimeframe(next);
+                  runSearch({ timeframe: next });
+                }}
+                className="h-9 rounded-lg border border-border-button-default bg-background-primary-default px-3 text-body-2-regular text-text-primary focus:outline-none"
+              >
+                {TIMEFRAME_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-end">
+              <Button
+                type="submit"
+                variant="primary"
+                size="medium"
+                leadingIcon={RiSearchLine}
+                disabled={searching}
+                className="w-full md:w-auto"
+              >
+                {searching ? "Searching…" : "Search wide"}
+              </Button>
+            </div>
+          </div>
+
+          {/* Quick Role Chips + Remote Toggle + Direct External Board Deep Links */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator-border/70 pt-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {QUICK_ROLES.map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => {
+                    setQuery(role);
+                    runSearch({ query: role });
+                  }}
+                  className={cx(
+                    "rounded-full border px-2.5 py-0.5 text-caption-1-medium transition-colors",
+                    query.toLowerCase() === role.toLowerCase()
+                      ? "border-border-button-hover bg-background-primary-default text-text-primary"
+                      : "border-transparent text-text-secondary hover:bg-background-primary-hover hover:text-text-primary",
+                  )}
+                >
+                  {role}
+                </button>
+              ))}
+              <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-caption-1-medium text-text-secondary">
+                <input
+                  type="checkbox"
+                  checked={remoteFriendly}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRemoteFriendly(checked);
+                    runSearch({ remoteFriendly: checked });
+                  }}
+                  className="rounded border-border-button-default"
+                />
+                Include remote roles
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-caption-1-regular text-text-tertiary">Open in browser:</span>
+              {boardLinks.map((b) => (
+                <a
+                  key={b.label}
+                  href={b.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-primary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:border-border-button-hover hover:text-text-accent"
+                >
+                  {b.label}
+                  <RiArrowRightUpLine className="size-3" aria-hidden />
+                </a>
+              ))}
+            </div>
+          </div>
+        </form>
+
+        {/* Live Channel Filter Strip */}
+        {data && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedChannel("all")}
+                className={cx(
+                  "rounded-full border px-3 py-1 text-caption-1-semibold transition-colors",
+                  selectedChannel === "all"
+                    ? "border-border-button-hover bg-background-primary-default text-text-primary shadow-xs"
+                    : "border-transparent text-text-secondary hover:bg-background-primary-hover",
+                )}
+              >
+                All matches ({data.results.length}
+                {data.totalFound > data.results.length ? ` of ${data.totalFound}` : ""})
+              </button>
+              {activeChannels.map((c) => (
+                <button
+                  key={c.channel}
+                  type="button"
+                  onClick={() => setSelectedChannel(c.channel)}
+                  className={cx(
+                    "rounded-full border px-3 py-1 text-caption-1-medium transition-colors",
+                    selectedChannel === c.channel
+                      ? "border-border-button-hover bg-background-primary-default text-text-primary shadow-xs"
+                      : "border-transparent text-text-secondary hover:bg-background-primary-hover",
+                  )}
+                >
+                  {c.label} ({c.count})
+                </button>
+              ))}
+            </div>
+            {data.profileSkillsUsed.length > 0 && (
+              <span className="inline-flex items-center gap-1 text-caption-1-regular text-text-tertiary">
+                <RiSparkling2Line className="size-3.5 text-text-accent" aria-hidden />
+                Boosted by your profile skills
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Results Feed */}
+        {searching && !data ? (
+          <div className="neu-tray flex flex-col items-center justify-center gap-2 rounded-2xl border border-separator-border bg-background-secondary-default px-6 py-14 text-center">
+            <RiGlobalLine className="size-6 animate-pulse text-text-accent" aria-hidden />
+            <p className="text-body-semibold text-text-primary">
+              Scanning 50+ live company ATS boards &amp; remote job feeds…
+            </p>
+            <p className="text-body-2-regular text-text-secondary">
+              Pulling Greenhouse, Ashby, Lever, Remotive, Himalayas, RemoteOK, Jobicy, Arbeitnow, WWR &amp; HN Hiring.
+            </p>
+          </div>
+        ) : visibleResults.length === 0 ? (
+          <div className="neu-tray flex flex-col items-start gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-6">
+            <h2 className="text-body-semibold text-text-primary">No exact matches for that narrow filter</h2>
+            <p className="text-body-2-regular text-text-secondary">
+              Try clearing the city box, widening the timeframe to <strong>Past 30 days</strong>, or clicking a broader role chip like <strong>Software Engineer</strong>.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="small"
+                onClick={() => {
+                  setLocation("");
+                  setTimeframe("30d");
+                  runSearch({ location: "", timeframe: "30d" });
+                }}
+              >
+                Widen to Worldwide · 30 days
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {visibleResults.map((job) => {
+              const savedAppId = savedMap[job.id];
+              const inPipeline = job.alreadyInPipeline || Boolean(savedAppId);
+              const scoreColor: ChipColor =
+                job.matchScore >= 80 ? "lime" : job.matchScore >= 65 ? "blue" : "soft";
+              return (
+                <li
+                  key={job.id}
+                  className="neu-card flex flex-col justify-between gap-3 rounded-2xl border border-border-button-default bg-background-primary-default p-4 transition-colors hover:border-border-button-hover"
+                >
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Chip variant="caption" color={scoreColor}>
+                          {job.matchScore}% match
+                        </Chip>
+                        <Chip variant="caption" color={CHANNEL_COLOR[job.channel]}>
+                          {job.channelLabel}
+                        </Chip>
+                        {job.remote && (
+                          <Chip variant="caption" color="cyan">
+                            Remote
+                          </Chip>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-caption-1-regular text-text-tertiary">
+                        <RiTimeLine className="size-3" aria-hidden />
+                        {formatAge(job.postedAt)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <a
+                        href={job.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="line-clamp-1 text-body-semibold text-text-primary hover:text-text-accent hover:underline"
+                      >
+                        {job.title}
+                      </a>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-body-2-regular text-text-secondary">
+                        <span className="inline-flex items-center gap-1 font-medium text-text-primary">
+                          <RiBriefcase4Line className="size-3.5 text-text-tertiary" aria-hidden />
+                          {job.company}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <RiMapPinLine className="size-3.5 text-text-tertiary" aria-hidden />
+                          {job.location}
+                        </span>
+                        {job.salary && (
+                          <span className="font-medium text-text-accent">{job.salary}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {job.description && (
+                      <p className="line-clamp-2 text-caption-1-regular text-text-secondary">
+                        {job.description}
+                      </p>
+                    )}
+
+                    {job.matchedTerms.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {job.matchedTerms.map((term) => (
+                          <span
+                            key={term}
+                            className="rounded-md bg-background-secondary-default px-2 py-0.5 text-[11px] font-medium text-text-secondary"
+                          >
+                            {term}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-separator-border/60 pt-2.5">
+                    <a
+                      href={job.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-caption-1-semibold text-text-accent hover:underline"
+                    >
+                      Open &amp; apply
+                      <RiArrowRightUpLine className="size-3.5" aria-hidden />
+                    </a>
+                    {inPipeline ? (
+                      <Link
+                        href={savedAppId ? `/applications/${savedAppId}` : "/applications"}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-semibold text-text-primary hover:border-border-button-hover"
+                      >
+                        <RiCheckLine className="size-3.5 text-emerald-500" aria-hidden />
+                        In Pipeline →
+                      </Link>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="small"
+                        variant="secondary"
+                        leadingIcon={RiAddLine}
+                        disabled={savingId === job.id}
+                        onClick={() => void saveToPipeline(job)}
+                      >
+                        {savingId === job.id ? "Adding…" : "Add to Pipeline"}
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </PageHeader>
+  );
+}

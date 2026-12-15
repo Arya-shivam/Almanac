@@ -12,15 +12,15 @@ import { userTimeZone } from "@/lib/time-zone";
 
 import { JobsScreen } from "./jobs-screen";
 import { MonidJobsScreen } from "./monid-jobs-screen";
+import { WideJobsScreen } from "./wide-jobs-screen";
 
 export const metadata: Metadata = { title: "Find jobs" };
 
 /**
- * Find jobs (E14-6). Every search is kept with what it found (E14-10):
- * ?search=<id> opens one, and without it the latest one shows, so going back
- * costs no searches. ?view=history lists past searches; ?view=saved and
- * ?view=dismissed the postings kept from them (E14-7). A search written in
- * the URL (?q=…) only fills in the form.
+ * Find jobs (E14-6 + Wide Search):
+ * Defaults to the zero-key, zero-error Wide Job Search across 50+ live ATS boards,
+ * remote tech boards, HN Hiring, and X Bookmarks. Keeps `?mode=monid` and `?mode=classic`
+ * (plus saved/history views) one click away.
  */
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const config = await loadJobSearchConfig();
@@ -28,7 +28,26 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const view = viewFromParams(params);
   const typed = queryFromParams(params);
   const searchId = typeof params.search === "string" ? params.search : undefined;
-  if (config.monidSelected && view === "search" && !searchId) {
+  const mode = typeof params.mode === "string" ? params.mode : "";
+
+  if (!mode && view === "search" && !searchId && !typed) {
+    const profileKeywords = await loadProfileJobKeywords();
+    // Derive a clean concise role title (avoid dumping 6 concatenated skills into the search box)
+    const cleanRole =
+      profileKeywords.query.split(/\s+/).length <= 4 && profileKeywords.query.trim()
+        ? profileKeywords.query.trim()
+        : "Software Engineer";
+    return (
+      <WideJobsScreen
+        defaultQuery={cleanRole}
+        defaultLocation={profileKeywords.city || "Bengaluru"}
+        hasMonidOption={config.monidSelected || config.monid.keyState === "set" || config.monid.keyState === "env"}
+        hasClassicOption={config.source !== null}
+      />
+    );
+  }
+
+  if ((mode === "monid" || (config.monidSelected && mode !== "classic")) && view === "search" && !searchId) {
     const profileKeywords = await loadProfileJobKeywords();
     return (
       <MonidJobsScreen

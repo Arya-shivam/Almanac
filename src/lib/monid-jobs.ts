@@ -99,11 +99,13 @@ function plansFor(input: MonidJobSearchInput, now: Date = new Date()): Plan[] {
       };
     }
     if (source === "linkedin") {
+      // LinkedIn's jobTitles field expects a concise role title (2-4 words), not a long list of skills.
+      const conciseTitle = input.query.split(/\s+/).slice(0, 4).join(" ").trim() || input.query;
       return {
         source,
         provider: "apify",
         endpoint: "/harvestapi/linkedin-job-search",
-        body: { jobTitles: [input.query], locations: [location], maxItems: MONID_RESULTS_PER_SOURCE, sortBy: "date", postedLimit: "24h" },
+        body: { jobTitles: [conciseTitle], locations: [location], maxItems: MONID_RESULTS_PER_SOURCE, sortBy: "date", postedLimit: "24h" },
       };
     }
     if (source === "indeed") {
