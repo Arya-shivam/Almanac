@@ -32,19 +32,34 @@ document.addEventListener("keydown", (event) => {
 });
 
 const sections = [...links.querySelectorAll("a")].map((link) => ({ link, section: document.querySelector(link.hash) }));
-function updateProgress() {
-  const marker = innerHeight * .4;
-  for (const { link, section } of sections) {
-    const rect = section.getBoundingClientRect();
-    if (rect.top <= marker && rect.bottom > marker) link.setAttribute("aria-current", "location");
-    else link.removeAttribute("aria-current");
-  }
-  const distance = root.scrollHeight - root.clientHeight;
-  root.style.setProperty("--read", distance > 0 ? Math.max(0, scrollY / distance) : 0);
+const nativeScrollProgress = CSS.supports("animation-timeline: scroll()");
+let progressFrame = 0;
+let activeSection;
+function queueProgress() {
+  if (progressFrame) return;
+  progressFrame = requestAnimationFrame(() => {
+    progressFrame = 0;
+    const marker = innerHeight * .4;
+    const current = sections.find(({ section }) => {
+      const rect = section.getBoundingClientRect();
+      return rect.top <= marker && rect.bottom > marker;
+    });
+    const distance = root.scrollHeight - root.clientHeight;
+    const progress = distance > 0 ? Math.max(0, scrollY / distance) : 0;
+    if (activeSection !== current) {
+      activeSection?.link.removeAttribute("aria-current");
+      current?.link.setAttribute("aria-current", "location");
+      activeSection = current;
+    }
+    if (reducedMotion.matches || !nativeScrollProgress) {
+      document.querySelector(".reading-progress").style.transform = "scaleX(" + progress + ")";
+    }
+  });
 }
-window.addEventListener("scroll", updateProgress, { passive: true });
-window.addEventListener("resize", updateProgress);
-updateProgress();
+window.addEventListener("scroll", queueProgress, { passive: true });
+window.addEventListener("resize", queueProgress);
+reducedMotion.addEventListener("change", queueProgress);
+queueProgress();
 
 const reveal = new IntersectionObserver((entries) => {
   for (const entry of entries) {
@@ -251,7 +266,11 @@ refreshInstallers().catch(() => {});
 // changes longitude independently of the clock, even when motion is paused.
 const globe = document.getElementById("globe");
 const terrain = document.getElementById("terrain");
-const sky = globe.getContext("2d");
+const globeContext = globe.getContext("2d");
+let sky = globeContext;
+const earthLayer = document.createElement("canvas");
+const earthContext = earthLayer.getContext("2d");
+let renderedLongitude;
 const waves = terrain.getContext("2d");
 const tau = Math.PI * 2;
 const radians = Math.PI / 180;
@@ -263,7 +282,7 @@ const sinPole = Math.sin(pole);
 let rotation = 48;
 let drag = null;
 let paused = reducedMotion.matches;
-let visible = true;
+let visible = false;
 let elapsed = 0;
 let lastFrame = 0;
 let request = 0;
@@ -272,6 +291,7 @@ let colors;
 function readColors() {
   const styles = getComputedStyle(root);
   const color = (name) => styles.getPropertyValue(name).trim();
+  renderedLongitude = undefined;
   const dark = root.dataset.theme === "dark";
   colors = {
     dark,
@@ -286,7 +306,7 @@ function readColors() {
 }
 
 function fit(canvas) {
-  const density = Math.min(2, Math.max(window.devicePixelRatio || 1, canvas === globe && canvas.clientWidth < 560 ? 2 : 1));
+  const density = Math.min(1.5, Math.max(window.devicePixelRatio || 1, canvas === globe && canvas.clientWidth < 560 ? 1.5 : 1));
   canvas.width = Math.round(canvas.clientWidth * density);
   canvas.height = Math.round(canvas.clientHeight * density);
 }
@@ -427,11 +447,11 @@ let hovered = -1;
 satellites.forEach((link, index) => {
   function highlight() {
     hovered = index;
-    draw();
+    requestGlobeDraw();
   }
   function clearHighlight() {
     if (hovered === index) hovered = -1;
-    draw();
+    requestGlobeDraw();
   }
   link.addEventListener("pointerenter", highlight);
   link.addEventListener("pointerleave", clearHighlight);
@@ -474,7 +494,20 @@ function drawGlobe(seconds) {
   drawDial();
   const rings = [[-25, 322, 118], [23, 299, 99], [-62, 260, 112]];
   for (const ring of rings) orbit(...ring, false);
-  drawEarth(rotation + 12 * Math.sin(seconds * .12));
+  const longitude = Math.round((rotation + 12 * Math.sin(seconds * .12)) * 2) / 2;
+  if (renderedLongitude !== longitude) {
+    sky = earthContext;
+    const resolution = earthLayer.width;
+    const scale = resolution / (2 * radius + 4);
+    sky.setTransform(1, 0, 0, 1, 0, 0);
+    sky.clearRect(0, 0, resolution, resolution);
+    sky.setTransform(scale, 0, 0, scale, resolution / 2, resolution / 2);
+    drawEarth(longitude);
+    sky = globeContext;
+    renderedLongitude = longitude;
+  }
+  sky.globalAlpha = 1;
+  sky.drawImage(earthLayer, -radius - 2, -radius - 2, 2 * radius + 4, 2 * radius + 4);
   for (const ring of rings) orbit(...ring, true);
   drawPaths(seconds);
   for (const [i, ring] of rings.entries()) {
@@ -520,7 +553,7 @@ const word = document.getElementById("word");
 const words = ["career,", "job hunt,", "inbox,", "workday,"];
 function draw() {
   drawGlobe(elapsed / 1000);
-  drawTerrain(elapsed / 1000);
+
   const next = words[Math.floor(elapsed / 4600) % words.length];
   if (word.textContent !== next) {
     word.textContent = next;
@@ -547,15 +580,20 @@ function syncMotion() {
 }
 function resize() {
   fit(globe);
-  fit(terrain);
+  earthLayer.width = earthLayer.height = Math.max(1, Math.round(globe.width * (2 * radius + 4) / 700));
+  renderedLongitude = undefined;
   draw();
 }
 readColors();
 resize();
 new ResizeObserver(resize).observe(globe);
-new ResizeObserver(resize).observe(terrain);
+new ResizeObserver(() => {
+  fit(terrain);
+  drawTerrain(0);
+}).observe(terrain);
 new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;
+  entry.target.classList.toggle("hero-visible", visible);
   syncMotion();
 }).observe(document.querySelector(".hero"));
 document.addEventListener("visibilitychange", syncMotion);
@@ -575,15 +613,22 @@ theme.addEventListener("click", () => {
   readColors();
   draw();
 });
+let redraw = 0;
+function requestGlobeDraw() {
+  if (!redraw) redraw = requestAnimationFrame(() => {
+    redraw = 0;
+    draw();
+  });
+}
 globe.addEventListener("pointerdown", (event) => {
   if (!event.isPrimary || event.button !== 0) return;
   globe.setPointerCapture(event.pointerId);
-  drag = { x: event.clientX, angle: rotation };
+  drag = { x: event.clientX, angle: rotation, width: globe.clientWidth };
 });
 globe.addEventListener("pointermove", (event) => {
   if (!drag || !globe.hasPointerCapture(event.pointerId)) return;
-  rotation = drag.angle - (event.clientX - drag.x) * 260 / globe.clientWidth;
-  draw();
+  rotation = drag.angle - (event.clientX - drag.x) * 260 / drag.width;
+  if (paused) requestGlobeDraw();
 });
 globe.addEventListener("lostpointercapture", () => { drag = null; });
 
@@ -597,12 +642,17 @@ let pointer = null;
 let attraction = 0;
 let destination = null;
 let fieldFrame = 0;
+let fieldWidth = 0;
+let fieldHeight = 0;
+let fieldRings = [];
+const starColors = ["#74aeff", "#d7f6ff", "#ffb042"];
+const starPaths = new Array(12);
 let fieldTime = 0;
 let previousTick = 0;
 
 function paintField() {
-  const width = field.clientWidth;
-  const height = field.clientHeight;
+  const width = fieldWidth;
+  const height = fieldHeight;
   if (!width || !height) return;
   stars.setTransform(field.width / width, 0, 0, field.height / height, 0, 0);
   stars.clearRect(0, 0, width, height);
@@ -617,38 +667,61 @@ function paintField() {
   attraction += ((destination ? 1 : 0) - attraction) * .14;
   const target = destination || pointer;
   // Offset each ring to give the outer arcs a gentle twist.
-  const spacing = width < 650 ? 13 : 18;
   const centerX = width / 2;
   const centerY = height * .49;
-  for (let ring = 0; ring < 34; ring++) {
-    const radiusX = Math.min(width * .43, 400) + spacing * ring;
-    const radiusY = height * .43 + ring * 7;
-    const count = Math.ceil(tau * radiusX / 12);
-    const tilt = .28 * Math.sin(ring * .12 + fieldTime * .21);
+  const turnCosine = Math.cos(fieldTime * .019);
+  const turnSine = Math.sin(fieldTime * .019);
+  for (let i = 0; i < starPaths.length; i++) starPaths[i] = new Path2D();
+  for (const { index, radiusX, radiusY, unit } of fieldRings) {
+    const tilt = .28 * Math.sin(index * .12 + fieldTime * .21);
     const cosine = Math.cos(tilt);
     const sine = Math.sin(tilt);
-    for (let i = 0; i < count; i++) {
-      const angle = tau * i / count + fieldTime * .019;
-      const x = Math.cos(angle) * radiusX;
-      const y = Math.sin(angle) * radiusY;
+    const pullStrength = target ? attraction * (.45 + .4 * Math.sin(fieldTime * 2 + index)) : 0;
+    for (let i = 0; i < unit.length; i += 2) {
+      const u = unit[i];
+      const v = unit[i + 1];
+      const x = (u * turnCosine - v * turnSine) * radiusX;
+      const y = (v * turnCosine + u * turnSine) * radiusY;
       const px = centerX + x * cosine - y * sine;
       const py = centerY + x * sine + y * cosine;
       if (px < -24 || px > width + 24 || py < -24 || py > height + 24) continue;
       const dx = px - lightX;
       const dy = py - lightY;
-      const energy = Math.exp(-(dx * dx + dy * dy) / 16500);
-      const edge = Math.min(1, Math.abs(px - centerX) / Math.min(width * .5, 440));
-      stars.globalAlpha = (.16 + .33 * edge + energy * .46) * (1 - ring / 42);
-      const pull = target && (i + ring) % 5 === 0 ? attraction * (.45 + .4 * Math.sin(fieldTime * 2 + ring)) : 0;
-      stars.fillStyle = pull > .35 ? "#ffb042" : energy > .45 ? "#d7f6ff" : "#74aeff";
-      stars.beginPath();
+      const distance = dx * dx + dy * dy;
+      const energy = distance < 46000 ? Math.exp(-distance / 16500) : 0;
+      const pull = ((i / 2 + index) % 5 === 0) ? pullStrength : 0;
       const shiftX = pull ? (target.x - px) * pull : dx * energy * .36;
       const shiftY = pull ? (target.y - py) * pull : dy * energy * .36;
-      dot(stars, px + shiftX, py + shiftY, .9 + energy * 1.4);
-      stars.fill();
+      const color = pull > .35 ? 2 : energy > .45 ? 1 : 0;
+      const opacity = Math.min(3, Math.floor((.18 + .28 * Math.abs(px - centerX) / centerX + energy * .46) * (1 - index / 30) * 4));
+      dot(starPaths[color * 4 + opacity], px + shiftX, py + shiftY, .95 + energy * 1.3);
     }
   }
+  for (let i = 0; i < starPaths.length; i++) {
+    stars.fillStyle = starColors[Math.floor(i / 4)];
+    stars.globalAlpha = .16 + (i % 4) * .2;
+    stars.fill(starPaths[i]);
+  }
   stars.globalAlpha = 1;
+}
+
+function resizeField() {
+  fit(field);
+  fieldWidth = field.clientWidth;
+  fieldHeight = field.clientHeight;
+  const compact = fieldWidth < 650;
+  fieldRings = Array.from({ length: compact ? 16 : 22 }, (_, index) => {
+    const radiusX = Math.min(fieldWidth * .43, 400) + index * (compact ? 18 : 24);
+    const radiusY = fieldHeight * .43 + index * 10;
+    const count = Math.ceil(tau * radiusX / (compact ? 19 : 16));
+    const unit = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      unit[i * 2] = Math.cos(tau * i / count);
+      unit[i * 2 + 1] = Math.sin(tau * i / count);
+    }
+    return { index, radiusX, radiusY, unit };
+  });
+  paintField();
 }
 
 function animateField(now) {
@@ -671,18 +744,22 @@ function syncDownload() {
   fieldFrame = requestAnimationFrame(animateField);
 }
 
-new ResizeObserver(() => {
-  fit(field);
-  paintField();
-}).observe(field);
+new ResizeObserver(resizeField).observe(field);
 new IntersectionObserver(([entry]) => {
   nearDownload = entry.isIntersecting;
   syncDownload();
 }).observe(downloadPanel);
+let fieldRedraw = 0;
+function requestFieldDraw() {
+  if (!fieldRedraw) fieldRedraw = requestAnimationFrame(() => {
+    fieldRedraw = 0;
+    paintField();
+  });
+}
 function moveLight(event) {
   const rect = field.getBoundingClientRect();
   pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  if (paused) paintField();
+  if (paused && !reducedMotion.matches) requestFieldDraw();
 }
 for (const button of downloadPanel.querySelectorAll(".primary")) {
   button.addEventListener("pointerenter", () => {
@@ -696,29 +773,32 @@ downloadPanel.addEventListener("pointermove", moveLight);
 downloadPanel.addEventListener("pointerdown", moveLight);
 downloadPanel.addEventListener("pointerleave", () => {
   pointer = null;
-  if (paused) paintField();
+  if (paused && !reducedMotion.matches) requestFieldDraw();
 });
 document.addEventListener("visibilitychange", syncDownload);
 motion.addEventListener("click", syncDownload);
 reducedMotion.addEventListener("change", syncDownload);
 
-// Keep the orbit tied to the height of the story, including open FAQ answers.
-const storyline = document.querySelector(".storyline");
-function traceOrbit() {
-  const box = storyline.getBoundingClientRect();
-  const progress = Math.min(1, Math.max(0, (innerHeight * .55 - box.top) / box.height));
-  storyline.style.setProperty("--progress", progress);
-}
-window.addEventListener("scroll", traceOrbit, { passive: true });
-new ResizeObserver(traceOrbit).observe(storyline);
-traceOrbit();
-
 const hero = document.querySelector(".hero");
+const halo = hero.querySelector(".cursor-halo");
+let haloFrame = 0;
+let haloX = 0;
+let haloY = 0;
 hero.addEventListener("pointermove", event => {
   if (paused || event.pointerType !== "mouse") return;
-  const box = hero.getBoundingClientRect();
-  hero.style.setProperty("--light-x", event.clientX - box.left + "px");
-  hero.style.setProperty("--light-y", event.clientY - box.top + "px");
+  haloX = event.clientX;
+  haloY = event.clientY;
+  if (!haloFrame) haloFrame = requestAnimationFrame(() => {
+    haloFrame = 0;
+    const box = hero.getBoundingClientRect();
+    halo.style.transform = "translate(" + (haloX - box.left - 190) + "px," + (haloY - box.top - 190) + "px)";
+    halo.style.opacity = "1";
+  });
+});
+hero.addEventListener("pointerleave", () => {
+  cancelAnimationFrame(haloFrame);
+  haloFrame = 0;
+  halo.style.opacity = "0";
 });
 
 const showcase = document.querySelector(".showcase");
@@ -745,45 +825,3 @@ showcase.addEventListener("pointerleave", () => {
 new IntersectionObserver(([entry]) => {
   entry.target.closest(".demo").classList.toggle("in-frame", entry.isIntersecting);
 }, { threshold: .28 }).observe(showcase);
-
-// Ease individual wheel notches. Keep precision scrolling, zoom, touch and dialogs native.
-let wheelTarget = 0;
-let wheelFrame = 0;
-let lastWheelFrame = 0;
-function stopGlide() {
-  cancelAnimationFrame(wheelFrame);
-  wheelFrame = 0;
-}
-function glide(now) {
-  const distance = wheelTarget - scrollY;
-  const elapsedMs = Math.max(8, now - lastWheelFrame);
-  lastWheelFrame = now;
-  const step = distance * (1 - Math.exp(-elapsedMs / 85));
-  if (Math.abs(step) < .6 || paused || wheelTarget > root.scrollHeight - innerHeight) {
-    window.scrollTo({ top: wheelTarget, behavior: "instant" });
-    wheelFrame = 0;
-    return;
-  }
-  window.scrollBy({ top: step, behavior: "instant" });
-  wheelFrame = requestAnimationFrame(glide);
-}
-window.addEventListener("wheel", event => {
-  const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
-  const precision = pixels && (Math.abs(event.deltaY) < 80 || !Number.isInteger(event.deltaY));
-  if (paused || viewer.open || event.defaultPrevented || !event.cancelable || event.ctrlKey ||
-      event.metaKey || event.shiftKey || event.deltaX || precision || event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
-    stopGlide();
-    return;
-  }
-  const delta = pixels ? event.deltaY : event.deltaY * 36;
-  if (!wheelFrame || Math.sign(delta) !== Math.sign(wheelTarget - scrollY)) wheelTarget = scrollY;
-  wheelTarget = Math.max(0, Math.min(root.scrollHeight - innerHeight, wheelTarget + delta));
-  event.preventDefault();
-  if (!wheelFrame) {
-    lastWheelFrame = performance.now();
-    wheelFrame = requestAnimationFrame(glide);
-  }
-}, { passive: false });
-for (const action of ["keydown", "pointerdown", "touchstart", "resize", "hashchange"]) {
-  window.addEventListener(action, stopGlide, { passive: true });
-}

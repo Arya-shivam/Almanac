@@ -99,6 +99,7 @@
           <a class="satellite" href="#integrations" data-service="chrome" aria-label="Chrome integration"><svg class="icon" aria-hidden="true"><use href="#ChromeFill"/></svg><span>Chrome</span></a>
         </div>
       </div>
+      <div aria-hidden="true" class="cursor-halo"></div>
       <div aria-hidden="true" class="grain"></div>
       <canvas id="terrain" aria-hidden="true"></canvas>
       <div class="motion-controls">
@@ -195,7 +196,7 @@
         </div>
         <div class="showcase">
         <button type="button" id="expand" aria-label="Enlarge product screenshot" aria-haspopup="dialog">
-          <img id="demo-image" width="1360" height="850" src="screens/today.webp" alt="See upcoming interviews, follow-ups and application activity in your daily brief.">
+          <img id="demo-image" loading="lazy" decoding="async" width="1360" height="850" src="screens/today.webp" alt="See upcoming interviews, follow-ups and application activity in your daily brief.">
           <span aria-hidden="true">↗</span>
           <i class="callout" aria-hidden="true"><b></b></i>
         </button>

@@ -101,8 +101,7 @@ button:active, .primary:active, .small-cta:active { transform: scale(.97); }
   position: sticky;
   inset-block-start: 0;
   z-index: 10;
-  background: color-mix(in srgb, var(--background-full) 90%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--background-full);
   border-block-end: 1px solid var(--separator-border);
 }
 .reading-progress { position: absolute; inset: auto 0 -1px; block-size: 2px; background: linear-gradient(90deg,#3265e7,#6bd8ff,#ff9a1f,#ff4d00); transform: scaleX(var(--read, 0)); transform-origin: left; }
@@ -491,7 +490,7 @@ footer { padding-top: clamp(54px, 6vw, 100px); border-top: 1px solid var(--separ
 }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes settle { from { opacity: .55; transform: translateY(12px) scale(.985); } }
-@keyframes replace { from { opacity: 0; transform: translateY(.1em); filter: blur(4px); } }
+@keyframes replace { from { opacity: 0; transform: translateY(.1em); } }
 @media (prefers-reduced-motion: no-preference) {
   .hero-copy > * { animation: rise .7s var(--ease) backwards; }
   .hero-copy h1 { animation-delay: .06s; }
@@ -593,7 +592,7 @@ footer { padding-top: clamp(54px, 6vw, 100px); border-top: 1px solid var(--separ
   --cool-light: #178fffa1;
   --blue-light: #112d97;
 }
-.hero::before, .hero::after, .showcase::before {
+.hero::before, .showcase::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -605,10 +604,18 @@ footer { padding-top: clamp(54px, 6vw, 100px); border-top: 1px solid var(--separ
     radial-gradient(ellipse 28% 44% at 83% 60%, var(--warm-light), transparent 88%),
     radial-gradient(ellipse 31% 52% at 65% 33%, var(--cool-light), transparent),
     radial-gradient(ellipse 41% 65% at 82% 39%, var(--blue-light), transparent);
-  animation: aurora 18s ease-in-out infinite alternate;
+  animation: aurora 18s ease-in-out infinite alternate paused;
 }
-.hero::after {
-  background: radial-gradient(circle 260px at var(--light-x,75%) var(--light-y,42%), #6bd8ff25, transparent);
+.cursor-halo {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 380px;
+  height: 380px;
+  z-index: -2;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, #6bd8ff25, transparent 70%);
+  transition: opacity .2s ease;
 }
 @keyframes aurora {
   from { transform: scale(1.06) translate(-1%, 2%); }
@@ -650,7 +657,7 @@ footer { padding-top: clamp(54px, 6vw, 100px); border-top: 1px solid var(--separ
 .traveled {
   stroke-dasharray: 1;
   stroke-dashoffset: calc(1 - var(--progress, 0));
-  filter: drop-shadow(0 0 4px #6bd8ff85);
+  display: none;
 }
 .workflow, .connections {
   background: radial-gradient(ellipse at 85% 45%, #3265e71a, transparent 56%),
@@ -687,7 +694,7 @@ footer { padding-top: clamp(54px, 6vw, 100px); border-top: 1px solid var(--separ
 .showcase::before {
   inset: -4% -3%;
   background: linear-gradient(125deg, #3265e7, #6bd8ff 38%, #ffe77a 68%, #ff4d00);
-  filter: blur(38px);
+  mask-image: radial-gradient(ellipse closest-side, black 80%, transparent);
   opacity: var(--glow-opacity);
   z-index: -1;
 }
@@ -776,22 +783,30 @@ footer {
   #word, .chapter h2 em, .wordmark { color: CanvasText; }
 }
 
-@property --ink-position {
-  syntax: "<percentage>";
-  inherits: true;
-  initial-value: 40%;
-}
-@keyframes shimmer {
-  from { --ink-position: 0%; }
-  to { --ink-position: 100%; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  html:not(.motion-paused) .hero-copy { animation: shimmer 5s ease-in-out infinite alternate; }
-}
 .grain {
   position: absolute;
   pointer-events: none;
   inset: 0;
-  opacity: .045;
+  opacity: .035;
   background: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)'/%3E%3C/svg%3E");
+}
+
+@keyframes ripple {
+  from { transform: scale(1.025) translateX(-.75%); }
+  to { transform: scale(1.025) translateX(.75%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-visible::before { animation-play-state: running; }
+  html:not(.motion-paused) .hero-visible #terrain { animation: ripple 8s ease-in-out infinite alternate; }
+}
+.motion-paused .cursor-halo { opacity: 0 !important; }
+@supports (animation-timeline: scroll()) {
+  @keyframes reading-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes orbit-progress { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+  .reading-progress { animation: reading-progress linear both; animation-timeline: scroll(root); }
+  .storyline { view-timeline-name: --story; }
+  .traveled { display: inline; stroke-dasharray: none; animation: orbit-progress linear both; animation-timeline: --story; animation-range: cover 13% cover 87%; }
+  @media (prefers-reduced-motion: reduce) {
+    .traveled { animation: none; }
+  }
 }
