@@ -1,0 +1,204 @@
+{
+  "source": "https://trentorch.com/",
+  "reference_viewport": {
+    "width": 1440,
+    "height": 900,
+    "unit": "px"
+  },
+  "tokens": {
+    "spacing": {
+      "scale": [
+        4,
+        8,
+        10,
+        12,
+        16,
+        18,
+        22,
+        24,
+        32,
+        48
+      ],
+      "base_unit": "px"
+    },
+    "typography": {
+      "families": [
+        "Instrument Sans",
+        "Instrument Serif",
+        "Geist Mono",
+        "Caveat"
+      ],
+      "scale": [
+        {
+          "role": "hero",
+          "family": "Instrument Sans",
+          "size": "73.44px",
+          "weight": 600,
+          "line_height": "70.5024px",
+          "letter_spacing": "-0.042em",
+          "case": "normal"
+        },
+        {
+          "role": "section",
+          "family": "Instrument Sans",
+          "size": "53.28px",
+          "weight": 600,
+          "line_height": "53.28px",
+          "letter_spacing": "-0.034em",
+          "case": "normal"
+        },
+        {
+          "role": "heading",
+          "family": "Instrument Sans",
+          "size": "22px",
+          "weight": 600,
+          "line_height": "23.76px",
+          "letter_spacing": "-0.025em",
+          "case": "normal"
+        },
+        {
+          "role": "lead",
+          "family": "Instrument Sans",
+          "size": "19.44px",
+          "weight": 400,
+          "line_height": "29.16px",
+          "letter_spacing": "0em",
+          "case": "normal"
+        },
+        {
+          "role": "body",
+          "family": "Instrument Sans",
+          "size": "16px",
+          "weight": 400,
+          "line_height": "25.6px",
+          "letter_spacing": "0em",
+          "case": "normal"
+        },
+        {
+          "role": "label",
+          "family": "Geist Mono",
+          "size": "11.5px",
+          "weight": 500,
+          "line_height": "14.95px",
+          "letter_spacing": "0.1em",
+          "case": "uppercase"
+        }
+      ]
+    },
+    "colors": [
+      {
+        "role": "paper",
+        "value": "#fcfcfa"
+      },
+      {
+        "role": "text-primary",
+        "value": "#171820"
+      },
+      {
+        "role": "text-body",
+        "value": "#4a4b55"
+      },
+      {
+        "role": "muted",
+        "value": "#6b6c74"
+      },
+      {
+        "role": "rule",
+        "value": "#e8e8e3"
+      },
+      {
+        "role": "control-border",
+        "value": "#d3d3cd"
+      },
+      {
+        "role": "emphasis",
+        "value": "#ae1717"
+      },
+      {
+        "role": "signal",
+        "value": "#d11f1f"
+      },
+      {
+        "role": "marker",
+        "value": "#f8dada"
+      }
+    ],
+    "radius": [
+      "10px",
+      "12px",
+      "999px"
+    ],
+    "shadows": [
+      "0 14px 38px -28px #1718203d"
+    ],
+    "image_ratios": [
+      {
+        "usage": "desktop reference viewport",
+        "ratio": "8:5"
+      }
+    ],
+    "grid": {
+      "max_width": "1360px",
+      "columns": 2,
+      "mobile_columns": 1,
+      "inline_padding": "clamp(20px, 4vw, 48px)",
+      "content_width_at_1440": "1264px"
+    },
+    "motion": {
+      "ease": "cubic-bezier(.16,1,.3,1)",
+      "figure_enter": {
+        "duration": "850ms",
+        "translate_y": "12px",
+        "scale": 0.985,
+        "opacity": 0.55
+      },
+      "reveal": "620ms",
+      "stroke": "300ms",
+      "hover": "180ms",
+      "pulse": "1600ms",
+      "marquee": "48s"
+    }
+  },
+  "taste": [
+    {
+      "name": "One changing word",
+      "trigger": "A headline has several readings.",
+      "decision": "Keep the line breaks stable. Use red for the word that changes.",
+      "reason": "Readers can follow each variation without rereading the sentence.",
+      "evidence": [
+        "Hero headline and changing accent"
+      ]
+    },
+    {
+      "name": "Follow the active path",
+      "trigger": "A diagram contains many connections.",
+      "decision": "Draw the full network in fine neutral strokes. Highlight a single route in red.",
+      "reason": "The eye can trace the selected route while seeing its context.",
+      "evidence": [
+        "Hero network",
+        "Highlighted connections and node pulses"
+      ]
+    },
+    {
+      "name": "Two reading speeds",
+      "trigger": "Technical details sit beside a large claim.",
+      "decision": "Use tightly spaced sans headings, relaxed body copy and small uppercase mono labels.",
+      "reason": "Labels make sections easy to scan. The wider leading helps people read the details.",
+      "evidence": [
+        "Section labels",
+        "Display and introduction type scales"
+      ]
+    },
+    {
+      "name": "Motion follows intent",
+      "trigger": "The page introduces a figure or responds to input.",
+      "decision": "Give the whole figure a slow entrance and respond quickly to a change in selection.",
+      "reason": "The first view has time to settle. A selection still feels immediate.",
+      "evidence": [
+        "850ms figure entrance",
+        "300ms path change",
+        "180ms link hover"
+      ]
+    }
+  ]
+}

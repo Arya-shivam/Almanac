@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design study · TrenTorch and Almanac</title>
+<style>
+  @font-face { font-family: "Instrument Sans"; src: url("../../site/fonts/instrument-sans.woff2"); font-weight: 400 700; }
+  @font-face { font-family: "Instrument Serif"; src: url("../../site/fonts/instrument-serif.woff2"); }
+  @font-face { font-family: "Instrument Serif"; src: url("../../site/fonts/instrument-serif-italic.woff2"); font-style: italic; }
+  @font-face { font-family: "Geist Mono"; src: url("../../site/fonts/geist-mono.woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Caveat"; src: url("caveat.woff2"); font-weight: 600; }
+  :root {
+    --taste-ground: #fcfcfa;
+    --taste-ink: #171820;
+    --taste-ink-soft: #4a4b55;
+    --taste-muted: #6b6c74;
+    --taste-line: #e8e8e3;
+    --taste-accent: #d11f1f;
+    --taste-red-ink: #ae1717;
+    --taste-sans: "Instrument Sans", sans-serif;
+    --taste-mono: "Geist Mono", monospace;
+    --taste-serif: "Instrument Serif", serif;
+    --taste-ease: cubic-bezier(.16,1,.3,1);
+    --taste-radius: 12px;
+  }
+</style>
+<script src="canvas.js"></script>
+</head>
+<body>
+<!--
+TASTE · TrenTorch
+Source: https://trentorch.com/ · 15 December 2026. source.png is the reference: not committed, remove it before sharing.
+Feels: An engineering notebook on ivory paper, with red ink tracing one changing idea.
+Rules:
+  - Use #171820 for headings and #4a4b55 for reading on #fcfcfa. Trace the active path in #d11f1f.
+  - Set Instrument Sans 600 at 73.44/70.50 with -0.042em tracking and keep its changing line stable.
+  - Give text and drawing roughly 1/2 each. On mobile, move the figure under the action and leave 20px gutters.
+  - Use 1px rules and a 12px radius on figures. Reserve full rounding for the main action.
+  - Introduce a figure over 850ms from 12px below. Update selected paths in 300ms with cubic-bezier(.16,1,.3,1).
+Swaps: The original graphic here follows a shortlist. The source screenshot is shown at half size.
+Avoid: A grid of identical boxes, coloured paragraphs and competing animations around the main control.
+-->
+<template id="source" data-name="Source · trentorch.com, 1440 × 900" data-w="720">
+  <style>:host { display:block; background:var(--taste-ground) } img { display:block; width:100% }</style>
+  <img src="source.png" alt="Reference capture of trentorch.com at 1440 × 900. See the design study notes for the original site." onerror="this.replaceWith(this.alt)">
+</template>
+<template id="palette" data-name="Palette · ivory, graphite and red ink" data-w="640">
+  <style>
+    :host {display:block;background:var(--taste-ground);color:var(--taste-ink);padding:28px;font:14px var(--taste-sans)}
+    .strip{display:flex;height:112px;outline:1px solid var(--taste-line);border-radius:var(--taste-radius);overflow:hidden}
+    .strip i{background:var(--c);flex:var(--w)}
+    .key{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:24px}
+    span{display:block;font:12px var(--taste-mono);margin-bottom:4px}
+  </style>
+  <div class="strip">
+    <i style="--w:76;--c:var(--taste-ground)"></i><i style="--w:10;--c:var(--taste-line)"></i>
+    <i style="--w:7;--c:var(--taste-ink)"></i><i style="--w:4;--c:var(--taste-ink-soft)"></i>
+    <i style="--w:2;--c:var(--taste-red-ink)"></i><i style="--w:1;--c:var(--taste-accent)"></i>
+  </div>
+  <div class="key">
+    <div><span>#FCFCFA</span>Page ground</div><div><span>#E8E8E3</span>Fine rules</div>
+    <div><span>#171820</span>Headings and actions</div><div><span>#4A4B55</span>Body copy</div>
+    <div><span>#AE1717</span>Emphasized word</div><div><span>#D11F1F</span>Active paths</div>
+  </div>
+</template>
+<template id="fonts" data-name="Fonts · four voices" data-w="660">
+  <style>
+    :host{display:block;background:var(--taste-ground);color:var(--taste-ink);padding:24px 32px}
+    div{display:grid;grid-template-columns:120px 1fr;align-items:center;padding:12px 0;font:22px/1.4 var(--taste-sans)}
+    div+div{border-top:1px solid var(--taste-line)} b{font:inherit;font-size:64px;grid-row:span 2}
+    small{font:13px var(--taste-sans);color:var(--taste-ink-soft)}
+  </style>
+  <div><b>Aa</b>ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789<small>Instrument Sans · 400 body, 500 navigation, 600 display</small></div>
+  <div style="font-family:var(--taste-serif)"><b>Aa</b>ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789<small>Instrument Serif · 400 roman and italic as editorial accents</small></div>
+  <div style="font-family:var(--taste-mono);font-size:17px"><b>Aa</b>ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789<small>Geist Mono · 400 details, 500 labels</small></div>
+  <div style="font:600 23px Caveat"><b>Aa</b>ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789<small>Caveat · 600 handwritten annotations</small></div>
+</template>
+<template id="scale" data-name="Type scale · desktop at 1440" data-w="640">
+  <style>
+    :host{display:block;background:var(--taste-ground);padding:28px 32px;color:var(--taste-ink);font:var(--taste-sans)}
+    small{display:block;font:11px var(--taste-mono);color:var(--taste-muted);margin:16px 0 6px}
+  </style>
+  <small>Display · 600 · 73.44/70.5 · −.042em</small><div style="font:600 73.44px/.96 var(--taste-sans);letter-spacing:-.042em">A closer look.</div>
+  <small>Chapter · 600 · 53.28/53.28 · −.034em</small><div style="font:600 53.28px/1 var(--taste-sans);letter-spacing:-.034em">From source to signal</div>
+  <small>Card · 600 · 22/23.76 · −.025em</small><div style="font:600 22px/1.08 var(--taste-sans);letter-spacing:-.025em">Inspect the shortlist</div>
+  <small>Lead · 400 · 19.44/29.16 · normal</small><div style="font:400 19.44px/1.5 var(--taste-sans)">Compare openings across three job boards.</div>
+  <small>Body · 400 · 16/25.6 · normal</small><div style="font:400 16px/1.6 var(--taste-sans)">Save the ones you want to revisit during the week.</div>
+  <small>Label · 500 · 11.5/14.95 · .1em</small><div style="font:500 11.5px/1.3 var(--taste-mono);letter-spacing:.1em">RECENT ACTIVITY</div>
+</template>
+<template id="network" data-name="Signature · follow one path" data-w="680">
+  <style>
+    :host{display:block;background:var(--taste-ground);color:var(--taste-ink);padding:32px}
+    .row{display:flex;align-items:center;justify-content:space-between;font:500 11.5px/1.3 var(--taste-mono);letter-spacing:.1em}
+    em{font:italic 26px var(--taste-serif)}svg{display:block;width:100%;margin:24px 0}
+    path,circle{transition:stroke .3s var(--taste-ease),fill .3s var(--taste-ease)}
+    button{font:500 13px var(--taste-sans);border:1px solid var(--taste-line);background:transparent;border-radius:999px;padding:8px 16px;color:inherit;cursor:pointer}
+    button:focus-visible{outline:2px solid var(--taste-accent)}
+    @media(prefers-reduced-motion:reduce){path,circle{transition:none}}
+  </style>
+  <div class="row">JOB MATCHES <em>skills × location</em></div>
+  <svg viewBox="0 0 600 280" aria-label="Three columns of points linked by one active route" role="img"></svg>
+  <div class="row">SOURCES → MATCHES → SAVED <button>Pause</button></div>
+</template>
+<script>
+  taste.setup("network", (root) => {
+    const svg = root.querySelector("svg");
+    const button = root.querySelector("button");
+    const node = (tag, attrs) => {
+      const element = document.createElementNS(svg.namespaceURI, tag);
+      for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+      svg.append(element);
+      return element;
+    };
+    const paths = [], dots = [];
+    for (let col = 0; col < 3; col++) {
+      for (let i = 0; i < 11; i++) {
+        const x = 36 + 264 * col, y = 10 + i * 26;
+        if (col < 2) {
+          for (let j = 0; j < 4; j++) {
+            const target = (i * 3 + j * 2) % 11;
+            paths.push({col, i, target, el:node("path", { d:"M"+x+" "+y+"L"+(x + 264)+" "+(10+target*26) })});
+          }
+        }
+        dots.push({col, i, x, y});
+      }
+    }
+    for (const dot of dots) dot.el = node("circle", { cx:dot.x, cy:dot.y, r:4 });
+    let index = 3, timer;
+    function paint() {
+      const active = [index, (index*3 + 4)%11];
+      active.push((active[1]*3 + 2)%11);
+      for (const edge of paths) {
+        const on = active[edge.col] === edge.i && active[edge.col+1] === edge.target;
+        edge.el.setAttribute("stroke", on ? "var(--taste-accent)" : "var(--taste-line)");
+        edge.el.setAttribute("stroke-width", on ? 2 : 1);
+      }
+      for (const dot of dots) dot.el.setAttribute("fill", active[dot.col] === dot.i ? "var(--taste-accent)" : "var(--taste-ink-soft)");
+      index = (index + 2) % 11;
+    }
+    function play(on) {
+      clearInterval(timer);
+      timer = on ? setInterval(paint, 1900) : null;
+      button.textContent = on ? "Pause" : "Play";
+    }
+    paint();
+    play(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+    button.onclick = () => play(!timer);
+    return () => clearInterval(timer);
+  });
+</script>
+<template id="action" data-name="Button · rest, hover and focus" data-w="560">
+  <style>
+    :host{display:flex;align-items:center;gap:20px;background:var(--taste-ground);padding:36px}
+    button{font:600 15.5px/1 var(--taste-sans);background:var(--taste-ink);color:var(--taste-ground);padding:16px 22px;border:0;border-radius:999px;transition:background .18s ease;cursor:pointer}
+    button:hover,.over{background:var(--taste-red-ink)}
+    button:focus-visible,.focus{outline:2px solid var(--taste-accent);outline-offset:4px}
+    button:active{scale:.97}
+    @media(prefers-reduced-motion:reduce){button{transition:none}}
+  </style>
+  <button>Find jobs →</button><button class="over">View role →</button><button class="focus">Save draft →</button>
+</template>
+<template id="emphasis" data-name="Emphasis · a mark on paper" data-w="440">
+  <style>
+    :host{display:block;background:var(--taste-ground);color:var(--taste-ink);padding:40px;text-align:center}
+    b{font:600 128px/.93 var(--taste-sans);letter-spacing:-.07em;background:linear-gradient(transparent 62%,#f8dada 62% 92%,transparent 92%)}
+    em{display:block;font:italic 36px/1.1 var(--taste-serif);margin-top:20px}
+  </style>
+  <b>7 days</b><em>of work in one brief.</em>
+</template>
+<template id="application" data-name="Application · a follow-up from Almanac" data-w="540">
+  <style>
+    :host{display:block;background:var(--taste-ground);padding:32px;color:var(--taste-ink)}
+    article{border:1px solid var(--taste-line);border-radius:var(--taste-radius);background:white;padding:28px}
+    header{font:500 11.5px/1.3 var(--taste-mono);letter-spacing:.1em;color:var(--taste-muted)}
+    header::before{display:inline-block;content:"";background:var(--taste-accent);width:7px;height:7px;margin-right:10px}
+    h2{font:600 32px/1.06 var(--taste-sans);letter-spacing:-.034em;margin:20px 0 8px}
+    p{font:400 16px/1.6 var(--taste-sans);color:var(--taste-ink-soft)}
+    summary{font:500 15px var(--taste-sans);cursor:pointer;text-decoration:underline;text-underline-offset:6px}
+    summary:hover{color:var(--taste-red-ink)}summary:focus-visible{outline:2px solid var(--taste-accent)}
+  </style>
+  <article><header>FOLLOW-UP DUE</header><h2>Platform engineer at Orbit</h2><p>Your last message was a week ago.</p>
+    <details><summary>Read draft</summary><p>Hi Mira, I wanted to check in on the platform role. Is there anything else I can send you?</p></details>
+  </article>
+</template>
+<template id="mailflow" data-name="Motion · a reply reaches the right role" data-w="600">
+  <style>
+    :host {display:block;padding:28px;color:var(--taste-ink);background:var(--taste-ground);font:16px/1.5 var(--taste-sans)}
+    * {box-sizing:border-box}
+    header,footer {display:flex;align-items:center;justify-content:space-between;gap:12px}
+    header {font:500 11.5px/1.3 var(--taste-mono);letter-spacing:.1em;text-transform:uppercase}
+    button {font:500 14px/1.3 var(--taste-sans);padding:9px 15px;color:var(--taste-ink);background:var(--taste-ground);border:1px solid var(--taste-line);border-radius:999px;cursor:pointer;transition:color .18s,border-color .18s}
+    button:hover {color:var(--taste-accent);border-color:currentColor}
+    :focus-visible {outline:2px solid var(--taste-accent);outline-offset:3px}
+    em {font:italic 28px/1.1 var(--taste-serif);color:var(--taste-red-ink)}
+    svg {display:block;width:100%;margin:20px 0}
+    @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+    path {stroke:var(--taste-line);stroke-width:2;fill:none}
+    .active {stroke:var(--taste-accent);stroke-dasharray:1;stroke-dashoffset:1;animation:trace 4.8s var(--taste-ease) infinite}
+    circle {fill:var(--taste-ground);stroke:var(--taste-muted)}
+    .signal {fill:var(--taste-accent);stroke:none;transform-origin:477px 80px;animation:pulse 1.6s var(--taste-ease) infinite}
+    text {font:500 15px var(--taste-sans);fill:var(--taste-ink)}
+    .quiet {fill:var(--taste-muted)}
+    @keyframes trace {0%,10%{stroke-dashoffset:1}45%,90%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+    @keyframes pulse {50%{opacity:.45;transform:scale(1.35)}}
+    svg.paused * {animation-play-state:paused}
+    @media(prefers-reduced-motion:reduce){.active{stroke-dashoffset:0}}
+  </style>
+  <header>Inbox <span>Orbit / Backend engineer</span></header>
+  <svg viewBox="0 0 544 160" role="img" aria-label="A recruiter reply is matched to the Orbit application. Two job alerts stay in the inbox.">
+    <text x="0" y="25" class="quiet">Job alert</text><text x="0" y="85">Recruiter reply</text><text x="0" y="145" class="quiet">Job digest</text>
+    <path d="M130 20 C215 20 170 80 259 80 M130 140 C215 140 170 80 259 80 M130 80 H477"/>
+    <path class="active" pathLength="1" d="M130 80 H477"/>
+    <circle cx="130" cy="20" r="5"/><circle cx="130" cy="140" r="5"/>
+    <circle cx="130" cy="80" r="5"/><circle cx="259" cy="80" r="7"/>
+    <circle class="signal" cx="477" cy="80" r="6"/>
+    <text x="259" y="57" text-anchor="middle">Orbit</text><text x="477" y="57" text-anchor="middle">Interview</text>
+  </svg>
+  <footer><em>One reply needs you.</em><button type="button">Pause</button></footer>
+</template>
+<script>
+taste.setup("mailflow", root => {
+  const button = root.querySelector("button");
+  const svg = root.querySelector("svg");
+  const preference = matchMedia("(prefers-reduced-motion: reduce)");
+  function update() { button.hidden = preference.matches; }
+  update();
+  preference.addEventListener("change", update);
+  button.onclick = () => {
+    button.textContent = svg.classList.toggle("paused") ? "Play" : "Pause";
+  };
+  return () => preference.removeEventListener("change", update);
+});
+</script>
+<template id="shortlist" data-name="Interaction · adjust a job match" data-w="600">
+  <style>
+    :host {display:block;padding:28px;color:var(--taste-ink);background:var(--taste-ground);font:16px/1.5 var(--taste-sans)}
+    * {box-sizing:border-box}
+    header,footer {display:flex;align-items:center;justify-content:space-between;gap:12px}
+    header {font:500 11.5px/1.3 var(--taste-mono);letter-spacing:.1em;text-transform:uppercase}
+    button {font:500 14px/1.3 var(--taste-sans);padding:9px 15px;color:var(--taste-ink);background:var(--taste-ground);border:1px solid var(--taste-line);border-radius:999px;cursor:pointer;transition:color .18s,border-color .18s}
+    button:hover {color:var(--taste-accent);border-color:currentColor}
+    :focus-visible {outline:2px solid var(--taste-accent);outline-offset:3px}
+    em {font:italic 28px/1.1 var(--taste-serif);color:var(--taste-red-ink)}
+    svg {display:block;width:100%;margin:20px 0}
+    @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+    output {color:var(--taste-red-ink)}
+    rect {transition:fill .3s var(--taste-ease)}
+    input {width:100%;margin:16px 0 0;accent-color:var(--taste-accent);cursor:pointer}
+    b {font:600 32px/1 var(--taste-sans);letter-spacing:-.035em}
+  </style>
+  <header>Job matches <output for="threshold"></output></header>
+  <svg viewBox="0 0 540 136" aria-hidden="true"></svg>
+  <footer><label for="threshold">Minimum match</label><b aria-live="polite"></b></footer>
+  <input id="threshold" type="range" min="50" max="95" value="80" step="5">
+</template>
+<script>
+taste.setup("shortlist", root => {
+  const slider = root.querySelector("input");
+  const chart = root.querySelector("svg");
+  const scores = [52,54,58,60,61,62,64,66,68,69,70,70,72,73,73,74,75,75,76,78,80,80,81,82,83,85,86,90,93,96];
+  const bars = scores.map((score,i) => {
+    const bar = document.createElementNS(chart.namespaceURI,"rect");
+    const height = (score - 45) * 2.5;
+    bar.setAttribute("x", i * 18 + 2);
+    bar.setAttribute("y", 134 - height);
+    bar.setAttribute("width", 14);
+    bar.setAttribute("height", height);
+    chart.append(bar);
+    return bar;
+  });
+  function update() {
+    const minimum = slider.valueAsNumber;
+    bars.forEach((bar,i) => bar.setAttribute("fill", scores[i] >= minimum ? "var(--taste-accent)" : "var(--taste-line)"));
+    root.querySelector("output").value = minimum + "%";
+    const count = scores.filter(score => score >= minimum).length;
+    root.querySelector("b").textContent = count + " of " + scores.length + " roles";
+  }
+  slider.oninput = update;
+  update();
+});
+</script>
+<template id="draft" data-name="Interaction · from commits to a resume" data-w="600">
+  <style>
+    :host {display:block;padding:28px;color:var(--taste-ink);background:var(--taste-ground);font:16px/1.5 var(--taste-sans)}
+    * {box-sizing:border-box}
+    header,footer {display:flex;align-items:center;justify-content:space-between;gap:12px}
+    header {font:500 11.5px/1.3 var(--taste-mono);letter-spacing:.1em;text-transform:uppercase}
+    button {font:500 14px/1.3 var(--taste-sans);padding:9px 15px;color:var(--taste-ink);background:var(--taste-ground);border:1px solid var(--taste-line);border-radius:999px;cursor:pointer;transition:color .18s,border-color .18s}
+    button:hover {color:var(--taste-accent);border-color:currentColor}
+    :focus-visible {outline:2px solid var(--taste-accent);outline-offset:3px}
+    em {font:italic 28px/1.1 var(--taste-serif);color:var(--taste-red-ink)}
+    svg {display:block;width:100%;margin:20px 0}
+    @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+    .stack {position:relative;margin:34px 16px;isolation:isolate}
+    article,.stack::before,.stack::after {border-radius:var(--taste-radius);border:1px solid var(--taste-line);background:white;box-shadow:0 14px 38px -28px #1718203d}
+    article {padding:24px;min-height:152px}
+    .stack::before,.stack::after {content:"";position:absolute;inset:0;z-index:-1;transition:transform .5s var(--taste-ease)}
+    .stack::before {transform:rotate(-3deg)}
+    .stack::after {transform:rotate(3deg)}
+    .ready .stack::before,.ready .stack::after {transform:translateY(6px)}
+    .ready .stack::after {transform:translateY(12px);z-index:-2}
+    p {font:14px/1.75 var(--taste-mono);margin:0}
+    .ready p {font:400 20px/1.45 var(--taste-sans)}
+    mark {color:var(--taste-red-ink);background:#f8dada}
+  </style>
+  <section>
+    <header>Career kit <span>Checkout API</span></header>
+    <div class="stack"><article aria-live="polite">
+      <p>+ Add order keys to payment retries<br>+ Block duplicate checkout requests<br>+ Test interrupted payments</p>
+      <p hidden>Prevented <mark>duplicate orders</mark> by making checkout retries safe after interrupted payments.</p>
+    </article></div>
+    <footer><em>Three commits</em><button type="button">Draft resume bullet</button></footer>
+  </section>
+</template>
+<script>
+taste.setup("draft", root => {
+  const button = root.querySelector("button");
+  button.onclick = () => {
+    const ready = root.querySelector("section").classList.toggle("ready");
+    root.querySelectorAll("p").forEach((p,i) => { p.hidden = i === 0 ? ready : !ready; });
+    root.querySelector("em").textContent = ready ? "One resume bullet" : "Three commits";
+    button.textContent = ready ? "Show commits" : "Draft resume bullet";
+  };
+});
+</script>
+</body>
+</html>
