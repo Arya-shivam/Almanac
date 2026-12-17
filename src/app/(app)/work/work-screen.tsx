@@ -177,7 +177,7 @@ export function WorkScreen({ accounts, digest, overview }: { accounts: AccountVi
 
             {/* Flat Weekly Summary */}
             {digest && (
-              <Card className="flex flex-col gap-3 p-5">
+              <Card className="ai-gemini-border ai-gemini-surface-card flex flex-col gap-3 p-5">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="text-card text-ink">Weekly Summary</h2>
                   <span className="text-meta text-muted">{accounts.length} connected account{accounts.length === 1 ? "" : "s"}</span>

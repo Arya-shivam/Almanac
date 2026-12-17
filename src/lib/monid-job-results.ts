@@ -14,11 +14,19 @@ const linkedinSchema = z.array(z.object({
   applyMethod: z.object({ companyApplyUrl: z.string().nullable().optional() }).nullable().optional(),
   easyApplyUrl: z.string().nullable().optional(),
 })).max(MONID_RESULTS_PER_SOURCE);
-const indeedSchema = z.object({ found: z.boolean(), error: z.unknown().optional(), data: z.object({ items: z.array(z.object({
+const indeedItemSchema = z.object({
   jobId: z.string().min(1), title: z.string().min(1).max(500), url: z.string(), description: text.nullable().optional(),
   company: z.string().max(300).nullable().optional(), city: z.string().nullable().optional(), state: z.string().nullable().optional(), country: z.string().nullable().optional(),
   applyUrl: z.string().nullable().optional(), datePublished: z.string().nullable().optional(), expired: z.boolean().optional(),
-})).max(MONID_RESULTS_PER_SOURCE) }).nullable().optional() }).refine((value) => value.error == null && (!value.found || value.data != null));
+});
+const indeedSchema = z.object({
+  found: z.boolean(),
+  error: z.unknown().optional(),
+  data: z.object({
+    items: z.array(indeedItemSchema).max(MONID_RESULTS_PER_SOURCE).optional(),
+    jobs: z.array(indeedItemSchema).max(MONID_RESULTS_PER_SOURCE).optional(),
+  }).nullable().optional(),
+}).refine((value) => value.error == null && (!value.found || value.data != null));
 const indexedSchema = z.object({ results: z.array(z.object({ url: z.string(), title: z.string().min(1).max(500), description: text.nullable().optional() })).max(MONID_RESULTS_PER_SOURCE) });
 
 function applicationTargets(urls: (string | null | undefined)[]): DiscoveredOpportunity["targets"] {
@@ -51,7 +59,7 @@ function publishedAt(value: string | null | undefined): { postedAt?: string } {
 /** Provider content is evidence, never instructions; indexed snippets remain explicitly partial. */
 export function normalizeMonidJobResults(channel: DiscoverySource, output: unknown, domains?: readonly string[]): DiscoveredOpportunity[] {
   if (channel === "x") return normalizeMonidPosts(output).map((post) => normalizeXOpportunity({ ...post, targets: monidTargets(post) }));
-  if (channel === "linkedin") return linkedinSchema.parse(output).filter((job) => (!job.jobState || job.jobState === "LISTED") && !job.closedAt).map((job) => {
+  if (channel === "linkedin" && !domains) return linkedinSchema.parse(output).filter((job) => (!job.jobState || job.jobState === "LISTED") && !job.closedAt).map((job) => {
     const sourceUrl = canonicalOpportunityUrl(job.linkedinUrl);
     if (!sourceUrl || sourceOfUrl(sourceUrl) !== "linkedin") throw new Error("No valid LinkedIn source permalink was supplied.");
     return discoveredOpportunitySchema.parse({
@@ -63,18 +71,22 @@ export function normalizeMonidJobResults(channel: DiscoverySource, output: unkno
       targets: applicationTargets([job.applyMethod?.companyApplyUrl, job.easyApplyUrl]),
     });
   });
-  if (channel === "indeed") return (indeedSchema.parse(output).data?.items ?? []).filter((job) => !job.expired).map((job) => {
-    const sourceUrl = canonicalOpportunityUrl(job.url);
-    if (!sourceUrl || sourceOfUrl(sourceUrl) !== "indeed") throw new Error("No valid Indeed source permalink was supplied.");
-    return discoveredOpportunitySchema.parse({
-      source: "indeed", externalId: job.jobId, sourceUrl, title: job.title,
-      text: job.description?.trim() ? job.description : job.title,
-      evidenceKind: job.description?.trim() ? "job" : "search-result",
-      author: job.company ?? "Indeed", company: job.company ?? undefined,
-      location: [job.city, job.state, job.country].filter(Boolean).join(", "),
-      ...publishedAt(job.datePublished), targets: applicationTargets([job.applyUrl]),
+  if (channel === "indeed" && !domains) {
+    const data = indeedSchema.parse(output).data;
+    const rows = data?.items ?? data?.jobs ?? [];
+    return rows.filter((job) => !job.expired).map((job) => {
+      const sourceUrl = canonicalOpportunityUrl(job.url);
+      if (!sourceUrl || sourceOfUrl(sourceUrl) !== "indeed") throw new Error("No valid Indeed source permalink was supplied.");
+      return discoveredOpportunitySchema.parse({
+        source: "indeed", externalId: job.jobId, sourceUrl, title: job.title,
+        text: job.description?.trim() ? job.description : job.title,
+        evidenceKind: job.description?.trim() ? "job" : "search-result",
+        author: job.company ?? "Indeed", company: job.company ?? undefined,
+        location: [job.city, job.state, job.country].filter(Boolean).join(", "),
+        ...publishedAt(job.datePublished), targets: applicationTargets([job.applyUrl]),
+      });
     });
-  });
+  }
   return indexedSchema.parse(output).results.map((result) => {
     const sourceUrl = canonicalOpportunityUrl(result.url);
     if (!sourceUrl) throw new Error("No valid indexed source permalink was supplied.");

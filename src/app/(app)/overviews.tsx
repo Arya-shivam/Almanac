@@ -5,9 +5,10 @@ import { DayBars, Heatstrip, ProgressRing, StackedBar, StatTile, sum } from "@/c
 import { PAGE_CONTAINER_CLASS } from "@/components/page-header";
 import { cn } from "@/lib/cn";
 import { loadTrends, type Trends } from "@/lib/daily-briefing/trends";
-import { prisma } from "@/lib/prisma";
-import { STATUSES } from "@/lib/status";
+import { loadDashboard } from "@/lib/dashboard-data";
 import { userTimeZone } from "@/lib/time-zone";
+
+import { FunnelChart } from "./funnel-chart";
 
 // The picture at the top of each screen: crisp BoardUI KPI stat cards & overview widgets.
 
@@ -143,28 +144,50 @@ export async function DashboardOverview() {
   );
 }
 
-/** Applications: where the pipeline stands, and how fast it's moving. */
+/** Applications: full Sankey conversion funnel at the top of the Pipeline. */
 export async function ApplicationsOverview() {
-  const [t, groups] = await Promise.all([
-    trends(),
-    prisma.application.groupBy({ by: ["status"], where: { archivedAt: null, awaitingReview: false }, _count: true }),
-  ]);
-  const count = (status: string) => groups.find((g) => g.status === status)?._count ?? 0;
+  const timeZone = await userTimeZone();
+  const figures = await loadDashboard({ period: "all", timeZone });
+  const { funnel, sent, heardBackPercent, reachedInterview, byStatus } = figures;
+
   return (
-    <Strip>
-      <Box title="Where every application stands" className="sm:col-span-2 lg:col-span-3">
-        <StackedBar
-          segments={STATUSES.map(({ value, label, color }) => ({ label, value: count(value), color, href: "/applications?view=board" }))}
-        />
-      </Box>
-      <Tile
-        label="Sent this week"
-        values={t.sent}
-        href="/applications"
-        what="Applications sent"
-        icon={<BriefcaseBusiness size={17} strokeWidth={1.75} aria-hidden="true" />}
-      />
-    </Strip>
+    <div className={cn(PAGE_CONTAINER_CLASS, "pb-5")}>
+      <section
+        aria-labelledby="pipeline-funnel-heading"
+        className="neu-tray flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 id="pipeline-funnel-heading" className="text-title-3-semibold text-text-primary">
+              Your funnel
+            </h2>
+            <p className="text-body-2-regular text-text-secondary">
+              How far each application you&apos;ve sent has made it, and where closed ones stopped.
+              {byStatus.DRAFT > 0 ? ` (${byStatus.DRAFT} in draft)` : ""}
+            </p>
+          </div>
+          <dl className="flex flex-wrap gap-3">
+            <div className="neu-card flex flex-col-reverse gap-0.5 rounded-xl border border-border-button-default bg-background-primary-default px-3.5 py-2">
+              <dt className="text-caption-1-medium text-text-tertiary">Sent</dt>
+              <dd className="text-title-2-medium text-text-primary tabular-nums">{sent}</dd>
+            </div>
+            <div className="neu-card flex flex-col-reverse gap-0.5 rounded-xl border border-border-button-default bg-background-primary-default px-3.5 py-2">
+              <dt className="text-caption-1-medium text-text-tertiary">Heard back</dt>
+              <dd className="text-title-2-medium text-text-primary tabular-nums">
+                {heardBackPercent === null ? "None yet" : `${heardBackPercent}%`}
+              </dd>
+            </div>
+            <div className="neu-card flex flex-col-reverse gap-0.5 rounded-xl border border-border-button-default bg-background-primary-default px-3.5 py-2">
+              <dt className="text-caption-1-medium text-text-tertiary">Reached interview</dt>
+              <dd className="text-title-2-medium text-text-primary tabular-nums">{reachedInterview}</dd>
+            </div>
+          </dl>
+        </div>
+        <div className="neu-card rounded-xl border border-border-button-default bg-background-primary-default p-4">
+          <FunnelChart funnel={funnel} />
+        </div>
+      </section>
+    </div>
   );
 }
 

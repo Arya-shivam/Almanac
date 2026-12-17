@@ -98,7 +98,7 @@ export function LearningFocusCard({ learning }: { learning: MorningBriefingData[
       </div>
 
       {learning.suggestedNextStep && (
-        <div className="neu-inset flex items-start gap-2 rounded-xl border border-separator-border bg-background-primary-default/85 px-3.5 py-2.5">
+        <div className="ai-gemini-border flex items-start gap-2 rounded-xl px-3.5 py-2.5">
           <RiSparkling2Line className="mt-0.5 size-4 shrink-0 text-text-accent" aria-hidden />
           <p className="text-body-2-regular text-text-secondary">
             <span className="font-medium text-text-primary">Next: </span>

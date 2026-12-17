@@ -221,7 +221,7 @@ export function BookmarksScreen({
 
       <PageContainer>
         {/* Compact flat AI Nudges strip */}
-        <section aria-label="AI Bookmark Nudges" className="rounded-card border border-line-card bg-card px-5 py-3.5">
+        <section aria-label="AI Bookmark Nudges" className="ai-gemini-border ai-gemini-surface-card rounded-card px-5 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-[1_1_260px]">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">

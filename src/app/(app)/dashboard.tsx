@@ -7,7 +7,6 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Chip } from "@/components/base/badges/chip";
 import { Counter } from "@/components/base/badges/counter";
 import { ButtonLink } from "@/components/base/buttons/button";
 import { LinkButton } from "@/components/base/buttons/link-button";
@@ -30,6 +29,7 @@ import {
   WeekendArsenalRailCard,
 } from "./autopilot-cards";
 import { BriefingSync, LearningFocusCard, SignalsDigestRail } from "./morning-briefing";
+import { NeedsYouList, type NeedsYouRow } from "./needs-you-list";
 import { QuietDays } from "./quiet-days";
 import { StaleJobTabsCard } from "./stale-tabs-card";
 import { TodayHero } from "./today-hero";
@@ -325,11 +325,10 @@ function NeedsYou({
   todos: Todo[];
   quietDays: number;
 }) {
-  const rows = [
+  const rows: NeedsYouRow[] = [
     ...todos.map((todo) => ({
       ...todo,
       soon: false,
-      dot: <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-status-lime-text" />,
     })),
     ...items.map((item) => ({
       key: item.id,
@@ -338,7 +337,7 @@ function NeedsYou({
       action: item.action as string,
       href: `/applications/${item.id}${item.tab ? `?tab=${item.tab}` : ""}`,
       soon: Boolean(item.soon),
-      dot: <StatusDot status={item.status} className="mt-1.5" />,
+      status: item.status,
     })),
   ];
 
@@ -364,38 +363,7 @@ function NeedsYou({
         )}
       </div>
 
-      {rows.length === 0 ? (
-        <p className="neu-card rounded-xl border border-border-button-default bg-background-primary-default px-4 py-4 text-body-2-regular text-text-secondary">
-          All caught up.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {rows.map((row) => (
-            <li key={row.key}>
-              <Link
-                href={row.href}
-                className="neu-card-interactive flex items-start gap-3 rounded-xl border border-border-button-default bg-background-primary-default px-4 py-3 text-text-primary hover:border-border-button-hover hover:bg-background-primary-hover hover:text-text-primary"
-              >
-                {row.dot}
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-2 text-body-medium text-text-primary">
-                    <span>{row.title}</span>
-                    {row.soon && (
-                      <Chip variant="caption" color="yellow">
-                        Soon
-                      </Chip>
-                    )}
-                  </span>
-                  <span className="text-body-2-regular text-text-secondary">{row.reason}</span>
-                </span>
-                <span className="flex-none self-center rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-semibold text-text-primary max-sm:hidden">
-                  {row.action} →
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <NeedsYouList rows={rows} />
 
       <div className="pt-1">
         <QuietDays days={quietDays} />

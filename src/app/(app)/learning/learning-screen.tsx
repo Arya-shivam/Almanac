@@ -260,7 +260,7 @@ export function LearningScreen({
           {/* TAB 1: FOCUS & GOALS */}
           <TabPanel id="focus" className="flex flex-col gap-5">
             {digest?.suggestedNextStep && (
-              <section className="neu-tray flex items-start gap-3 rounded-2xl border border-separator-border bg-background-secondary-default px-5 py-4">
+              <section className="ai-gemini-border ai-gemini-surface-secondary flex items-start gap-3 rounded-2xl px-5 py-4">
                 <span className="neu-icon-tile mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-button-default bg-background-primary-default text-text-accent">
                   <RiSparkling2Line className="size-4" aria-hidden />
                 </span>
@@ -707,7 +707,7 @@ export function LearningScreen({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-border-button-default bg-background-primary-default p-4 shadow-2xs">
+              <div className="ai-gemini-border rounded-xl p-4">
                 <p className="text-body-regular leading-relaxed text-text-primary">
                   {digest?.summary ??
                     "Almanac safely reads a temporary copy of your local Chrome History database, keeps only YouTube learning videos and visits to your Learning Vault domains, and drops entertainment noise."}

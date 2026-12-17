@@ -189,6 +189,70 @@ export const createColdEmailAction = action(
   },
 );
 
+/** Bulk-creates one reviewable ColdEmail draft per company from a multi-email hiring post. */
+export const createBulkColdEmailDraftsAction = action(
+  z.strictObject({
+    googleAccountId: z.string().min(1).optional(),
+    followUpDays: z.number().int().min(1).max(30).default(4),
+    items: z
+      .array(
+        z.strictObject({
+          toEmail: z.email("Enter a valid recipient email address."),
+          toName: z.string().trim().max(150).default(""),
+          company: z.string().trim().max(150).default(""),
+          role: z.string().trim().max(150).default(""),
+          subject: z.string().trim().max(300).default(""),
+          body: z.string().trim().max(15_000).default(""),
+          notes: z.string().trim().max(2_000).default(""),
+        }),
+      )
+      .min(1)
+      .max(20),
+  }),
+  async ({ googleAccountId, followUpDays, items }, { toast }) => {
+    const normalizedEmails = [...new Set(items.map((i) => i.toEmail.toLowerCase()))];
+    const existing = await prisma.coldEmail.findMany({
+      where: { toEmail: { in: normalizedEmails } },
+      select: { toEmail: true },
+    });
+    const existingSet = new Set(existing.map((e) => e.toEmail.toLowerCase()));
+    const followUpAt = new Date(Date.now() + followUpDays * 86_400_000);
+
+    let created = 0;
+    let skipped = 0;
+    for (const item of items) {
+      const addr = item.toEmail.toLowerCase();
+      if (existingSet.has(addr)) {
+        skipped++;
+        continue;
+      }
+      await prisma.coldEmail.create({
+        data: {
+          googleAccountId: googleAccountId || null,
+          toName: item.toName,
+          toEmail: addr,
+          company: item.company,
+          role: item.role,
+          subject: item.subject,
+          body: item.body,
+          notes: item.notes,
+          status: ColdEmailStatus.DRAFT,
+          followUpAt,
+        },
+      });
+      existingSet.add(addr);
+      created++;
+    }
+    refreshAll();
+    toast(
+      created > 0
+        ? `Created ${created} reviewable draft${created === 1 ? "" : "s"} in Outreach tracker${skipped > 0 ? ` (${skipped} already existed)` : ""}.`
+        : "All companies from this post already have outreach drafts.",
+    );
+    return { created, skipped };
+  },
+);
+
 export const updateColdEmailAction = action(
   z.strictObject({
     id: z.string().min(1),

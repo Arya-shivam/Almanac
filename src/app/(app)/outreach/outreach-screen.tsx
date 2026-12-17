@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 
+import { LinkifiedText } from "@/components/linkified-text";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import { SyncRangePicker } from "@/components/sync-range-picker";
 import { toastResult } from "@/components/toast";
@@ -18,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ColdEmailStatus } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import {
+  createBulkColdEmailDraftsAction,
   createColdEmailAction,
   deleteColdEmailAction,
   draftColdEmailAiAction,
@@ -26,7 +28,7 @@ import {
   updateColdEmailAction,
 } from "@/lib/daily-briefing/actions";
 import { checkInbox } from "@/lib/google/actions";
-import type { BookmarkHiringLead } from "@/lib/outreach/bookmark-leads";
+import type { BookmarkHiringLead, LeadContactEntry } from "@/lib/outreach/bookmark-leads";
 import type { SyncRangeInput } from "@/lib/sync-range";
 
 type ColdEmailView = {
@@ -87,11 +89,30 @@ function relativeDate(iso: string | null): string {
   return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function defaultSubjectForLead(lead: BookmarkHiringLead): string {
-  if (lead.role && lead.company) return `${lead.role} at ${lead.company}`;
-  if (lead.role) return `Regarding ${lead.role}`;
-  if (lead.company) return `Interested in engineering roles at ${lead.company}`;
+function defaultSubjectForEntry(company: string, role: string): string {
+  if (role && company) return `${role} at ${company}`;
+  if (role) return `Regarding ${role}`;
+  if (company) return `Interested in engineering roles at ${company}`;
   return "";
+}
+
+function defaultBodyForEntry(company: string, role: string, sourceUrl: string, toName: string): string {
+  const greeting = toName ? `Hi ${toName.split(" ")[0]},` : company ? `Hi ${company} team,` : "Hi team,";
+  const target = [role, company ? `at ${company}` : ""].filter(Boolean).join(" ") || "the open engineering role";
+  return `${greeting}\n\nI saw the hiring post for ${target} and would love to be considered. I've attached my resume for your review.\n\nSource post: ${sourceUrl}`;
+}
+
+function entryForEmail(lead: BookmarkHiringLead, email: string): LeadContactEntry | undefined {
+  return lead.entries?.find((e) => e.email?.toLowerCase() === email.toLowerCase());
+}
+
+function shortHrefLabel(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.hostname.replace(/^www\./, "")}${parsed.pathname === "/" ? "" : parsed.pathname}`.slice(0, 44);
+  } catch {
+    return url.slice(0, 44);
+  }
 }
 
 function emptyComposer(
@@ -150,28 +171,85 @@ export function OutreachScreen({
   };
 
   const openLeadComposer = (lead: BookmarkHiringLead, chosenEmail?: string) => {
+    const targetEmail = chosenEmail ?? lead.primaryEmail;
+    const matchedEntry = entryForEmail(lead, targetEmail);
+    const isMultiCompany = lead.emails.length > 1;
+    const company = matchedEntry?.company || (isMultiCompany ? "" : lead.company);
+    const role = matchedEntry?.role || lead.role;
+    const toName = isMultiCompany ? "" : lead.recipientName;
     const contextParts = [
       `Hiring post on X by ${lead.authorName || lead.authorHandle}${lead.authorHandle ? ` (${lead.authorHandle})` : ""}`,
       `Link: ${lead.url}`,
+      matchedEntry?.line ? `Specific listing: ${matchedEntry.line}` : "",
       lead.text,
-    ];
+    ].filter(Boolean);
     setComposer({
       sourceLead: lead,
       googleAccountId: defaultAccountId,
-      toName: lead.recipientName,
-      toEmail: chosenEmail ?? lead.primaryEmail,
-      company: lead.company,
-      role: lead.role,
+      toName,
+      toEmail: targetEmail,
+      company,
+      role,
       context: contextParts.join("\n").slice(0, 1900),
-      subject: defaultSubjectForLead(lead),
+      subject: defaultSubjectForEntry(company, role),
       body: "",
       followUpDays: 4,
       attachBaseResume: true,
-      markBookmarkDone: true,
+      markBookmarkDone: !isMultiCompany,
     });
     setShowSourcePost(true);
     setComposerOpen(true);
   };
+
+  const switchComposerEmail = (lead: BookmarkHiringLead, email: string) => {
+    const matchedEntry = entryForEmail(lead, email);
+    const company = matchedEntry?.company || "";
+    const role = matchedEntry?.role || lead.role;
+    const isMultiCompany = lead.emails.length > 1;
+    const toName = isMultiCompany ? "" : lead.recipientName;
+    const contextParts = [
+      `Hiring post on X by ${lead.authorName || lead.authorHandle}${lead.authorHandle ? ` (${lead.authorHandle})` : ""}`,
+      `Link: ${lead.url}`,
+      matchedEntry?.line ? `Specific listing: ${matchedEntry.line}` : "",
+      lead.text,
+    ].filter(Boolean);
+    patchComposer({
+      toEmail: email,
+      toName,
+      company,
+      role,
+      subject: defaultSubjectForEntry(company, role),
+      context: contextParts.join("\n").slice(0, 1900),
+    });
+  };
+
+  const createBulkDraftsForLead = (lead: BookmarkHiringLead) =>
+    startBusy(async () => {
+      const items = lead.emails.slice(0, 20).map((email) => {
+        const entry = entryForEmail(lead, email);
+        const company = entry?.company || (lead.emails.length === 1 ? lead.company : "");
+        const role = entry?.role || lead.role;
+        const toName = lead.emails.length === 1 ? lead.recipientName : "";
+        return {
+          toEmail: email,
+          toName,
+          company,
+          role,
+          subject: defaultSubjectForEntry(company, role) || `Application${company ? ` — ${company}` : ""}`,
+          body: defaultBodyForEntry(company, role, lead.url, toName),
+          notes: `From X post (${lead.url})${entry?.line ? `\nLine: ${entry.line}` : ""}`.slice(0, 1900),
+        };
+      });
+      const res = await createBulkColdEmailDraftsAction({
+        ...(defaultAccountId ? { googleAccountId: defaultAccountId } : {}),
+        followUpDays: 4,
+        items,
+      });
+      if (toastResult(res).ok) {
+        setComposerOpen(false);
+        router.refresh();
+      }
+    });
 
   const openDraftComposer = (record: ColdEmailView) => {
     setComposer({
@@ -459,7 +537,7 @@ export function OutreachScreen({
                       {lead.text.trim() && lead.text.trim() !== lead.headline && (
                         <div className="flex flex-col gap-1">
                           <p className={cn("whitespace-pre-wrap break-words text-control leading-relaxed text-muted", !isExpanded && "line-clamp-3")}>
-                            {lead.text}
+                            <LinkifiedText text={lead.text} />
                           </p>
                           {isLong && (
                             <button
@@ -472,9 +550,28 @@ export function OutreachScreen({
                           )}
                         </div>
                       )}
+                      {lead.links && lead.links.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {lead.links.slice(0, 4).map((href) => {
+                            const matched = lead.entries?.find((e) => e.url === href);
+                            return (
+                              <a
+                                key={href}
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-[6px] border border-line-field bg-canvas px-2 py-0.5 text-xs font-medium text-primary-text hover:border-line-strong hover:underline"
+                              >
+                                {matched?.company ? `Apply · ${matched.company}` : shortHrefLabel(href)}
+                                <ArrowUpRight size={11} aria-hidden="true" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Footer: Open on X + Send email button */}
+                    {/* Footer: Open on X + Bulk Drafts (when multi-email) + Send email button */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                       <a
                         href={lead.url}
@@ -484,10 +581,22 @@ export function OutreachScreen({
                       >
                         Open on X <ArrowUpRight size={12} />
                       </a>
-                      <Button variant="primary" size="sm" onClick={() => openLeadComposer(lead)}>
-                        <Send size={13} className="mr-1.5" />
-                        {lead.outreach?.status === ColdEmailStatus.SENT ? "Send follow-up" : "Send email"}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {lead.emails.length > 1 && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => createBulkDraftsForLead(lead)}
+                          >
+                            Draft all {lead.emails.length} companies
+                          </Button>
+                        )}
+                        <Button variant="primary" size="sm" onClick={() => openLeadComposer(lead)}>
+                          <Send size={13} className="mr-1.5" />
+                          {lead.outreach?.status === ColdEmailStatus.SENT ? "Send follow-up" : "Send email"}
+                        </Button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -637,32 +746,79 @@ export function OutreachScreen({
                   </div>
                 </div>
                 {showSourcePost && (
-                  <p className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap text-muted leading-relaxed">
-                    {composer.sourceLead.text}
-                  </p>
+                  <div className="mt-1.5 flex flex-col gap-2">
+                    <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-muted leading-relaxed">
+                      <LinkifiedText text={composer.sourceLead.text} />
+                    </p>
+                    {composer.sourceLead.links && composer.sourceLead.links.length > 0 && (
+                      <div className="flex flex-col gap-1.5 border-t border-line/70 pt-2">
+                        <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                          Application links in this post
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {composer.sourceLead.links.map((href) => {
+                            const matched = composer.sourceLead?.entries?.find((e) => e.url === href);
+                            const label = [matched?.company, matched?.role].filter(Boolean).join(" — ");
+                            return (
+                              <a
+                                key={href}
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-line-field bg-card px-2.5 py-1 text-xs font-medium text-primary-text hover:border-line-strong hover:underline"
+                              >
+                                <span className="truncate">
+                                  {label ? `${label} · Open application` : shortHrefLabel(href)}
+                                </span>
+                                <ArrowUpRight size={11} className="shrink-0" aria-hidden="true" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}
 
-            {/* Quick email switcher if tweet listed multiple contact addresses */}
+            {/* Quick email switcher + 1-click bulk drafts if tweet listed multiple contact addresses */}
             {composer.sourceLead && composer.sourceLead.emails.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="text-muted">Emails in post:</span>
-                {composer.sourceLead.emails.map((email) => (
-                  <button
-                    key={email}
+              <div className="flex flex-col gap-2 rounded-control border border-line bg-canvas/70 px-3 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-ink">
+                    Multiple companies in post ({composer.sourceLead.emails.length})
+                  </span>
+                  <Button
                     type="button"
-                    onClick={() => patchComposer({ toEmail: email })}
-                    className={cn(
-                      "rounded-[6px] border px-2 py-0.5 font-mono transition-colors",
-                      composer.toEmail.toLowerCase() === email
-                        ? "border-ink bg-selected font-semibold text-ink"
-                        : "border-line-field bg-card text-muted hover:text-ink",
-                    )}
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => createBulkDraftsForLead(composer.sourceLead!)}
                   >
-                    {email}
-                  </button>
-                ))}
+                    Create {composer.sourceLead.emails.length} separate drafts
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {composer.sourceLead.emails.map((email) => {
+                    const entry = entryForEmail(composer.sourceLead!, email);
+                    return (
+                      <button
+                        key={email}
+                        type="button"
+                        onClick={() => switchComposerEmail(composer.sourceLead!, email)}
+                        className={cn(
+                          "rounded-[6px] border px-2 py-0.5 font-mono transition-colors",
+                          composer.toEmail.toLowerCase() === email
+                            ? "border-ink bg-selected font-semibold text-ink"
+                            : "border-line-field bg-card text-muted hover:text-ink",
+                        )}
+                      >
+                        {entry?.company ? `${entry.company} · ${email}` : email}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -738,6 +894,7 @@ export function OutreachScreen({
               placeholder="Write a crisp, direct note…"
               value={composer.body}
               onChange={(e) => patchComposer({ body: e.target.value })}
+              textareaClassName={aiReady ? "ai-gemini-border ai-gemini-surface-input" : undefined}
             />
 
             <div className="flex flex-col gap-2 rounded-control border border-line bg-canvas px-3.5 py-2.5">

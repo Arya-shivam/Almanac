@@ -9,7 +9,7 @@
 //!    verified payload with live byte progress, cleanly shuts down the Next.js
 //!    sidecar + embedded PostgreSQL, and runs the Windows passive NSIS updater.
 //! 2. **Fallback (GitHub Releases API):** Only when `latest.json` is not present
-//!    (404), queries `api.github.com/repos/Arya-shivam/dossier/releases/latest`.
+//!    (404), queries `api.github.com/repos/Arya-shivam/almanac-releases/releases/latest`.
 //!    If a newer version exists, lights up the Update button dot and downloads
 //!    the verified repository's `x64-setup.exe` NSIS installer (or opens the
 //!    release page on platforms without an installer asset), shutting down the
@@ -33,10 +33,10 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 
-pub const RELEASES_REPOSITORY: &str = "Arya-shivam/dossier";
-const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/Arya-shivam/dossier/releases/latest";
-const ALLOWED_RELEASE_PAGE_PREFIX: &str = "https://github.com/Arya-shivam/dossier/";
-const ALLOWED_ASSET_DOWNLOAD_PREFIX: &str = "https://github.com/Arya-shivam/dossier/releases/download/";
+pub const RELEASES_REPOSITORY: &str = "Arya-shivam/almanac-releases";
+const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/Arya-shivam/almanac-releases/releases/latest";
+const ALLOWED_RELEASE_PAGE_PREFIX: &str = "https://github.com/Arya-shivam/almanac-releases/";
+const ALLOWED_ASSET_DOWNLOAD_PREFIX: &str = "https://github.com/Arya-shivam/almanac-releases/releases/download/";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

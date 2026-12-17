@@ -2,7 +2,7 @@
 // sidebar repository link (update-check.ts, the sidebar). Safe to use in the browser.
 
 export const APP_NAME = "Almanac";
-export const RELEASES_REPOSITORY = "Arya-shivam/dossier";
+export const RELEASES_REPOSITORY = "Arya-shivam/almanac-releases";
 /** The repository's page, for redirects, credits, and support. */
 export const REPOSITORY_URL = `https://github.com/${RELEASES_REPOSITORY}`;
 /** How to update / download desktop builds. */

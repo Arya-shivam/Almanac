@@ -129,7 +129,7 @@ export function RefinePanel({
               ))}
             </div>
           )}
-          <div className="flex flex-col gap-2 rounded-card border border-line-input bg-input px-3 py-2.5 focus-within:border-primary">
+          <div className="ai-gemini-border ai-gemini-surface-input flex flex-col gap-2 rounded-card px-3 py-2.5">
             {target && (
               <div className="flex">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-track py-1 pr-1.5 pl-2.5 text-label">
@@ -187,7 +187,7 @@ function Bubble({ message }: { message: ChatEntry }) {
   const blocks = messageBlocks(message.text);
   const foot = message.opening && blocks.length > 1 && blocks.at(-1)?.kind === "text" ? blocks.pop() : null;
   return (
-    <div className="flex max-w-[92%] flex-col gap-2 rounded-card border border-line-card bg-card px-3.5 py-[11px] text-control leading-[1.55] text-pretty">
+    <div className="ai-gemini-border ai-gemini-surface-card flex max-w-[92%] flex-col gap-2 rounded-card px-3.5 py-[11px] text-control leading-[1.55] text-pretty">
       {blocks.map((block, index) =>
         block.kind === "list" ? (
           <ul key={index} className="flex list-disc flex-col gap-1 pl-[1.1em]">

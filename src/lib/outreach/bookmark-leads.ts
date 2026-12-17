@@ -1,4 +1,13 @@
 import type { BookmarkStatus, ColdEmailStatus } from "@/generated/prisma/enums";
+import { extractAllUrls } from "@/lib/text-links";
+
+export type LeadContactEntry = {
+  line: string;
+  company: string;
+  role: string;
+  email: string | null;
+  url: string | null;
+};
 
 export type BookmarkLeadInput = {
   id: string;
@@ -32,6 +41,8 @@ export type BookmarkHiringLead = {
   headline: string;
   text: string;
   emails: string[];
+  links: string[];
+  entries: LeadContactEntry[];
   primaryEmail: string;
   company: string;
   role: string;
@@ -205,9 +216,97 @@ function buildHeadline(summary: string, text: string): string {
   return firstLine.length > 130 ? `${firstLine.slice(0, 127).trimEnd()}…` : firstLine;
 }
 
+const BULLET_PREFIX_RE = /^(?:[-•*▪▸►👉🔥🚀✅📌]|\d+[.)])\s*/u;
+
+function inferCompanyFromLine(line: string, email: string | null): string {
+  const clean = line
+    .replace(BULLET_PREFIX_RE, "")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(STANDARD_EMAIL_RE, "")
+    .replace(OBFUSCATED_EMAIL_RE, "")
+    .trim();
+
+  // Pattern like "Peacock India - Software Engineer" or "Mixrank: SDE" or "Razorpay | Backend"
+  const splitMatch = /^([A-Z][A-Za-z0-9&.' ]{1,36}?)(?:\s*[-–—:|•]\s*|\s+is\s+hiring\b)/i.exec(clean);
+  if (splitMatch?.[1]) {
+    const candidate = splitMatch[1].trim();
+    if (
+      candidate.length >= 2 &&
+      !/^(hiring|apply|role|roles|job|jobs|openings?|remote|link|email|send|dm|company|position|location|experience|salary|ctc|stipend|batch)$/i.test(
+        candidate,
+      )
+    ) {
+      return candidate;
+    }
+  }
+
+  if (email) {
+    const fromEmail = inferCompanyFromLead({ email, text: line });
+    if (fromEmail) return fromEmail;
+  }
+
+  const fromText = inferCompanyFromLead({ email: "", text: line });
+  return fromText;
+}
+
+/**
+ * Parses a multi-company / multi-link hiring post into per-company structured entries
+ * (each paired with its own line's company name, role, email, and/or application URL).
+ */
+export function extractLeadEntriesFromPost(text: string): LeadContactEntry[] {
+  const rawLines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const entries: LeadContactEntry[] = [];
+  const seenKey = new Set<string>();
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i]!;
+    const lineEmails = extractEmailsFromText(line);
+    const lineUrls = extractAllUrls(line).filter(
+      (u) => !/^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com|pic\.twitter\.com)\//i.test(u),
+    );
+    if (lineEmails.length === 0 && lineUrls.length === 0) continue;
+
+    // Look at the immediately preceding line if this line is mostly just an email/URL
+    const strippedLine = line
+      .replace(BULLET_PREFIX_RE, "")
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(STANDARD_EMAIL_RE, "")
+      .replace(/^(?:apply|link|email|mail|send|cv|resume|careers|url)\s*[:–—-]?\s*/i, "")
+      .trim();
+    const prevLine =
+      strippedLine.length < 4 && i > 0 ? rawLines[i - 1]! : "";
+    const contextLine = prevLine ? `${prevLine} — ${line}` : line;
+
+    const maxItems = Math.max(lineEmails.length, lineUrls.length);
+    for (let k = 0; k < maxItems; k++) {
+      const email = lineEmails[k] ?? null;
+      const url = lineUrls[k] ?? (maxItems === 1 ? (lineUrls[0] ?? null) : null);
+      const dedupeKey = `${email ?? ""}|${url ?? ""}`;
+      if (!dedupeKey || dedupeKey === "|" || seenKey.has(dedupeKey)) continue;
+      seenKey.add(dedupeKey);
+
+      const company = inferCompanyFromLine(prevLine || line, email);
+      const role = inferRoleFromText(contextLine);
+      entries.push({
+        line: contextLine.slice(0, 240),
+        company,
+        role,
+        email,
+        url,
+      });
+    }
+  }
+
+  return entries;
+}
+
 /**
  * Filters synced X Bookmarks down to hiring posts that include at least one contact email address,
- * enriches each with inferred metadata, and attaches existing ColdEmail tracking status.
+ * enriches each with inferred metadata, per-company entries, and application links.
  */
 export function extractBookmarkHiringLeads(
   bookmarks: readonly BookmarkLeadInput[],
@@ -237,6 +336,11 @@ export function extractBookmarkHiringLeads(
 
     const primaryEmail = emails[0]!;
     const matchedOutreach = emails.map((e) => outreachByEmail.get(e)).find(Boolean) ?? null;
+    const entries = extractLeadEntriesFromPost(b.text);
+    const links = extractAllUrls(b.text).filter(
+      (u) => !/^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com|pic\.twitter\.com)\//i.test(u),
+    );
+    const primaryEntry = entries.find((e) => e.email === primaryEmail);
 
     leads.push({
       bookmarkId: b.id,
@@ -248,9 +352,11 @@ export function extractBookmarkHiringLeads(
       headline: buildHeadline(b.summary, b.text),
       text: b.text,
       emails,
+      links,
+      entries,
       primaryEmail,
-      company: inferCompanyFromLead({ email: primaryEmail, text: b.text }),
-      role: inferRoleFromText(b.text),
+      company: primaryEntry?.company || inferCompanyFromLead({ email: primaryEmail, text: b.text }),
+      role: primaryEntry?.role || inferRoleFromText(b.text),
       category: b.category || "job",
       bookmarkStatus: b.status,
       bookmarkedAt: b.bookmarkedAt ? b.bookmarkedAt.toISOString() : null,

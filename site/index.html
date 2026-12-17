@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Almanac · A career workspace for developers</title>
-  <meta name="description" content="Find jobs, follow recruiter conversations, and turn GitHub work into resume drafts in Almanac, a free, open-source desktop app for Windows and macOS.">
+  <meta name="description" content="Find jobs, follow recruiter conversations, and turn GitHub work into resume drafts in Almanac, a desktop career workspace for Windows and macOS.">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#060e26">
@@ -68,7 +68,6 @@
         <a href="#faq">FAQ</a>
       </nav>
       <div class="utilities">
-        <a class="source" href="https://github.com/Arya-shivam/Almanac" aria-label="Almanac on GitHub"><svg class="icon" aria-hidden="true"><use href="#GithubFill"/></svg> GitHub <svg class="icon" aria-hidden="true"><use href="#ArrowRightUpLine"/></svg></a>
         <button id="theme" type="button" aria-label="Switch theme"><svg class="icon" aria-hidden="true"><use href="#SunLine"/></svg> <svg class="icon" aria-hidden="true"><use href="#MoonLine"/></svg></button>
         <a class="small-cta" href="#download">Download <svg class="icon" aria-hidden="true"><use href="#ArrowDownLine"/></svg></a>
         <button id="menu" type="button" aria-expanded="false" aria-controls="links" aria-label="Menu"><svg class="icon" aria-hidden="true"><use href="#Menu3Line"/></svg> <svg class="icon" aria-hidden="true"><use href="#CloseLine"/></svg></button>
@@ -87,7 +86,7 @@
             <a class="primary" href="#download"><svg class="icon" aria-hidden="true"><use href="#DownloadLine"/></svg> Download Almanac</a>
             <a class="text-link" href="#tour">View demo <svg class="icon" aria-hidden="true"><use href="#ArrowRightDownLine"/></svg></a>
           </div>
-          <p class="availability">Free and open source <span>·</span> Windows &amp; macOS</p>
+          <p class="availability">Desktop app <span>·</span> Windows &amp; macOS</p>
         </div>
         <div class="atlas" role="group" aria-label="Explore connected sources">
           <canvas id="globe" width="700" height="600" aria-hidden="true"></canvas>
@@ -171,7 +170,10 @@
           </div>
           <div class="scene-bar">
             <span id="step-label" class="mono" aria-live="polite">Step 1 of 4</span>
-            <button id="next-story">Next <span aria-hidden="true">→</span></button>
+            <div class="scene-actions">
+              <button type="button" class="autoplay" id="story-autoplay" aria-label="Pause workflow autoplay" hidden>Pause autoplay</button>
+              <button id="next-story">Next <span aria-hidden="true">→</span></button>
+            </div>
           </div>
         </div>
       </div>
@@ -229,7 +231,8 @@
             <button data-service="chrome" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#ChromeFill"/></svg> Chrome <svg class="icon" aria-hidden="true"><use href="#ArrowRightLine"/></svg></button>
             <button data-service="x" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#TwitterXFill"/></svg> X bookmarks <svg class="icon" aria-hidden="true"><use href="#ArrowRightLine"/></svg></button>
           </div>
-          <div class="explanation" aria-live="polite">
+          <div class="explanation">
+            <div class="service-panels" aria-live="polite">
             <div id="service-gmail"><div class="service-art"><svg class="icon" aria-hidden="true"><use href="#Gmail"/></svg><svg class="mini" aria-hidden="true" viewBox="0 0 300 112"><path d="M5 14H40Q62 14 75 35T115 56H238 M5 98H40Q62 98 75 77T115 56 M5 56H115"/>
 <path class="trace" pathLength="1" d="M5 56H238"/>
 <g class="arrive"><rect x="222" y="33" width="68" height="46" rx="6"/><path d="m223 36 33 26 33-26"/></g></svg></div><h3>Catch the recruiter’s reply.</h3><p>See recruiter replies from all your Gmail accounts, grouped by application.</p></div>
@@ -245,6 +248,8 @@
             <div id="service-x" hidden><div class="service-art"><svg class="icon" aria-hidden="true"><use href="#TwitterXFill"/></svg><svg class="mini" aria-hidden="true" viewBox="0 0 300 112"><path d="M12 24H115M12 56H115M12 88H115M129 24Q168 24 179 56M129 88Q168 88 179 56"/>
 <path class="trace" pathLength="1" d="M12 56H232"/>
 <path class="arrive" d="M213 15H271V98L242 76 213 98Z"/></svg></div><h3>Rediscover a saved post.</h3><p>Find saved job posts, developer tools and tutorials by topic.</p></div>
+            </div>
+            <button type="button" class="autoplay" id="services-autoplay" aria-label="Pause integrations autoplay" hidden>Pause autoplay</button>
           </div>
         </div>
       </div>
@@ -253,11 +258,11 @@
       <div class="wrap faq-grid">
         <div data-reveal><p class="kicker">FAQ</p><h2 id="questions">Before you <em>install.</em></h2></div>
         <div class="questions">
-          <details id="privacy"><summary>Where does my data live?</summary><p>The desktop app stores your data in a local PostgreSQL database. Connected services receive requests for the features you enable. A hosted AI provider receives the context it needs for your prompts. You can also run a model locally. <a href="https://github.com/Arya-shivam/Almanac/blob/HEAD/PRIVACY.md">Read the privacy notes</a>.</p></details>
-          <details><summary>Is Almanac free?</summary><p>Yes. The app is open source under AGPL-3.0. Optional services such as hosted AI models and paid job searches can charge for usage.</p></details>
-          <details><summary>Do I need an AI subscription?</summary><p>You can track applications and browse the free job sources without one. For AI writing, connect a provider you use or run a local model through Ollama or LM Studio.</p></details>
+          <details id="privacy"><summary>Where does my data live?</summary><p>Your workspace data is stored privately inside the Almanac desktop app on your device. Connected services only receive requests for the features you enable, and AI providers only receive the context needed for your prompts.</p></details>
+          <details><summary>Is Almanac free?</summary><p>Yes, the Almanac desktop app is free to download and use. Optional third-party services such as hosted AI models or paid job search providers may charge for usage.</p></details>
+          <details><summary>Do I need an AI subscription?</summary><p>You can track applications and browse built-in job sources without one. For AI writing, connect your preferred AI provider or an on-device model through Ollama or LM Studio.</p></details>
           <details><summary>Does it send emails or apply for me?</summary><p>You decide what goes out. Almanac can draft a follow-up, tailor a resume, and prepare interview notes. You review drafts and confirm before sending.</p></details>
-          <details><summary>Can I run it on my own server?</summary><p>Yes. You can build Almanac from source and run it with Docker and PostgreSQL. The desktop app also bundles its own database. <a href="https://github.com/Arya-shivam/Almanac#development">View setup instructions</a>.</p></details>
+          <details><summary>Which platforms are supported?</summary><p>Almanac runs natively on Windows (x64) and macOS with seamless setup—no separate database or runtime installation required.</p></details>
         </div>
       </div>
     </section>
@@ -269,10 +274,9 @@
         <video muted loop playsinline preload="none" poster="compass.png" src="compass.mp4" width="320" height="320" aria-hidden="true"></video>
         <h2 id="install-heading">Download <em>Almanac.</em></h2>
         <div class="actions">
-          <a class="primary" data-os="windows" href="https://github.com/Arya-shivam/Almanac/releases/download/v1.9.9/Almanac_1.9.9_x64-setup.exe"><svg class="icon" aria-hidden="true"><use href="#WindowsFill"/></svg> Windows <small>x64</small> <svg class="icon" aria-hidden="true"><use href="#DownloadLine"/></svg></a>
-          <a class="primary" data-os="mac" href="https://github.com/Arya-shivam/Almanac/releases/download/v1.9.9/Almanac_1.9.9_x64.dmg"><svg class="icon" aria-hidden="true"><use href="#AppleFill"/></svg> macOS <small>Intel</small> <svg class="icon" aria-hidden="true"><use href="#DownloadLine"/></svg></a>
+          <a class="primary" data-os="windows" href="https://github.com/Arya-shivam/almanac-releases/releases/download/v1.9.11/Almanac_1.9.11_x64-setup.exe"><svg class="icon" aria-hidden="true"><use href="#WindowsFill"/></svg> Windows <small>x64</small> <svg class="icon" aria-hidden="true"><use href="#DownloadLine"/></svg></a>
+          <a class="primary" data-os="mac" href="https://github.com/Arya-shivam/almanac-releases/releases/download/v1.9.11/Almanac_1.9.11_x64.dmg"><svg class="icon" aria-hidden="true"><use href="#AppleFill"/></svg> macOS <small>Intel</small> <svg class="icon" aria-hidden="true"><use href="#DownloadLine"/></svg></a>
         </div>
-        <a class="text-link" href="https://github.com/Arya-shivam/Almanac/releases/latest">All installers and release notes <svg class="icon" aria-hidden="true"><use href="#ArrowRightUpLine"/></svg></a>
       </div>
     </section>
   </main>
@@ -281,7 +285,7 @@
       <div class="footer-grid">
         <div class="footer-intro">
           <a class="brand" href="#top"><img src="mark.svg" alt="" width="38" height="38">Almanac</a>
-          <p>An open-source career workspace for developers. Built for Windows and macOS.</p>
+          <p>A career workspace for developers. Built for Windows and macOS.</p>
         </div>
         <div class="footer-links">
           <h3>Product</h3>
@@ -293,14 +297,8 @@
         <div class="footer-links">
           <h3>Resources</h3>
           <a href="#faq">FAQs</a>
-          <a href="https://github.com/Arya-shivam/Almanac#readme">Documentation</a>
-          <a href="https://github.com/Arya-shivam/Almanac/releases">Release notes</a>
-        </div>
-        <div class="footer-links">
-          <h3>Open source</h3>
-          <a href="https://github.com/Arya-shivam/Almanac">GitHub ↗</a>
-          <a href="https://github.com/Arya-shivam/Almanac/issues">Report an issue</a>
-          <a href="https://github.com/Arya-shivam/Almanac/blob/HEAD/LICENSE">AGPL-3.0 license</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#download">Installers</a>
         </div>
       </div>
       <div class="wordmark" aria-hidden="true">Almanac<span>.</span></div>

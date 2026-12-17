@@ -11,7 +11,7 @@ export function InterviewPrepCard({ pack }: { pack: InterviewPrepPack }) {
   const [open, setOpen] = useState(true);
 
   return (
-    <section className="neu-tray mb-5 flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-4">
+    <section className="ai-gemini-border ai-gemini-surface-secondary mb-5 flex flex-col gap-3 rounded-2xl p-4">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

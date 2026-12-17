@@ -75,37 +75,37 @@ jobs:
             echo "include_updater_json=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Tauri installers & attach to GitHub Release
+      - name: Build Tauri installers & attach to public releases repo
         uses: tauri-apps/tauri-action@v0
         env:
           DOSSIER_DESKTOP_GOOGLE_CLIENT_ID: ${{ vars.ALMANAC_GOOGLE_DESKTOP_CLIENT_ID }}
           DOSSIER_DESKTOP_GOOGLE_CLIENT_SECRET: ${{ secrets.ALMANAC_GOOGLE_DESKTOP_CLIENT_SECRET }}
           DOSSIER_DESKTOP_GITHUB_CLIENT_ID: ${{ vars.ALMANAC_GITHUB_APP_CLIENT_ID }}
           DOSSIER_DESKTOP_GITHUB_APP_SLUG: ${{ vars.ALMANAC_GITHUB_APP_SLUG }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN || secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: .
+          owner: Arya-shivam
+          repo: almanac-releases
+          releaseCommitish: main
           tagName: ${{ github.ref_name }}
           releaseName: "Almanac Desktop ${{ github.ref_name }}"
           releaseBody: |
-            Local-first Almanac Desktop installers (Tauri v2 + Embedded PostgreSQL).
-            No Docker, no `.env`, and $0/month server setup required.
+            Almanac Desktop installers for Windows and macOS.
 
             ### Auto-Update
-            Already installed Almanac? Click the highlighted **Update available** button in the sidebar (or **Tray → Check for Updates…**) to upgrade in place while keeping all local data intact.
+            Already installed Almanac? Click the highlighted **Update available** button in the sidebar (or **Tray → Check for Updates…**) to upgrade in place while keeping your workspace data intact.
 
             ### Fresh Downloads
             - **Windows (x64)**: Download the `x64-setup.exe` (NSIS) or `x64_en-US.msi` installer.
             - **macOS (Apple Silicon M1–M4)**: Download the `aarch64.dmg`.
             - **macOS (Intel)**: Download the `x64.dmg`.
 
-            ### First-Launch Note (Unsigned OS Binary)
+            ### First-Launch Note
             - **Windows SmartScreen**: Click **More info → Run anyway** on first launch.
             - **macOS Gatekeeper**: Right-click **Almanac.app → Open** (or allow in *System Settings → Privacy & Security*).
-
-            Licensed under `AGPL-3.0-only`. Source code matches this release tag.
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: ${{ steps.signing.outputs.include_updater_json == 'true' }}

@@ -41,7 +41,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       <WideJobsScreen
         defaultQuery={cleanRole}
         defaultLocation={profileKeywords.city || "Bengaluru"}
-        hasMonidOption={config.monidSelected || config.monid.keyState === "set" || config.monid.keyState === "env"}
+        hasMonidOption
         hasClassicOption={config.source !== null}
       />
     );

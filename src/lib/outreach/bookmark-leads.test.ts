@@ -5,6 +5,7 @@ import { BookmarkStatus, ColdEmailStatus } from "@/generated/prisma/enums";
 import {
   extractBookmarkHiringLeads,
   extractEmailsFromText,
+  extractLeadEntriesFromPost,
   inferCompanyFromLead,
   inferRecipientName,
   inferRoleFromText,
@@ -94,6 +95,34 @@ describe("bookmark hiring leads extractor", () => {
       company: "Hyperdb",
       role: "Senior Backend Engineer",
       outreach: { id: "c1", status: ColdEmailStatus.SENT },
+    });
+  });
+
+  it("extracts per-company email entries and clickable application links from multi-company posts", () => {
+    const post = [
+      "Hiring roundup:",
+      "1. Mixrank — Frontend Engineer — mail sandeep@mixrank.com",
+      "2. Peacock India — Software Engineer — apply via careers@peacockindia.in",
+      "3. Stripe — Backend Engineer — https://t.co/stripeApply123",
+    ].join("\n");
+
+    const entries = extractLeadEntriesFromPost(post);
+    const emailEntries = entries.filter((e) => e.email);
+    const linkEntries = entries.filter((e) => e.url);
+
+    expect(emailEntries).toHaveLength(2);
+    expect(emailEntries[0]).toMatchObject({
+      email: "sandeep@mixrank.com",
+      company: "Mixrank",
+    });
+    expect(emailEntries[1]).toMatchObject({
+      email: "careers@peacockindia.in",
+      company: "Peacock India",
+    });
+    expect(linkEntries).toHaveLength(1);
+    expect(linkEntries[0]).toMatchObject({
+      url: "https://t.co/stripeApply123",
+      company: "Stripe",
     });
   });
 });

@@ -11,7 +11,17 @@ import { DISCOVERY_SOURCES } from "./discovery";
 
 const money = (value: number) => ({ value, currency: "USD" });
 const runId = "01M6C0CEG8APPCBN7BFDSZ6MKS";
-const state = { multiplier: 1, linkedinFailed: false, xInspectFailed: false, wrongDomain: false, billingOnly: false, interrupted: false, includeStaleXPost: false };
+const state = {
+  multiplier: 1,
+  linkedinFailed: false,
+  linkedinInspectFailed: false,
+  indeedDrifted: false,
+  xInspectFailed: false,
+  wrongDomain: false,
+  billingOnly: false,
+  interrupted: false,
+  includeStaleXPost: false,
+};
 const wrapped = (structuredContent: unknown) => ({ structuredContent, content: [] });
 const inspection = (provider: string, endpoint: string) => {
   if (endpoint === "/twitter/search-posts") {
@@ -25,9 +35,30 @@ const inspection = (provider: string, endpoint: string) => {
   let price: unknown;
   let keys: string[];
   if (endpoint === "/indeed.jobs") {
-    price = { type: "PER_UNIT_MATRIX", selectors: [{ key: "route", in: "body" }], variants: [{ when: { route: "octopus" }, price: { type: "PER_RESULT", amount: money(0.00009 * state.multiplier), flatFee: money(0.00088 * state.multiplier) } }] };
-    keys = ["query", "location", "country", "route", "limit", "postedLimit"];
+    if (state.indeedDrifted) {
+      price = {
+        type: "PER_UNIT_MATRIX",
+        selectors: [{ key: "route", in: "body" }],
+        variants: [
+          { when: { route: "kraken" }, price: { type: "PER_CALL", amount: money(0.004 * state.multiplier) } },
+          { when: { route: "squid" }, price: { type: "PER_RESULT", amount: money(0.0001 * state.multiplier), flatFee: money(0.0005 * state.multiplier) } },
+        ],
+      };
+      // Dropped optional `postedLimit` field
+      keys = ["query", "location", "country", "route", "limit"];
+    } else {
+      price = { type: "PER_UNIT_MATRIX", selectors: [{ key: "route", in: "body" }], variants: [{ when: { route: "octopus" }, price: { type: "PER_RESULT", amount: money(0.00009 * state.multiplier), flatFee: money(0.00088 * state.multiplier) } }] };
+      keys = ["query", "location", "country", "route", "limit", "postedLimit"];
+    }
   } else if (provider === "apify") {
+    if (state.linkedinInspectFailed) {
+      return {
+        provider,
+        endpoint,
+        input: { bodyType: "json", body: { properties: { search_terms: {} }, required: ["search_terms"] } },
+        price: { type: "PER_RESULT", amount: money(0.001 * state.multiplier), flatFee: money(0.001 * state.multiplier) },
+      };
+    }
     price = { type: "PER_RESULT", amount: money(0.001 * state.multiplier), flatFee: money(0.001 * state.multiplier) };
     keys = ["jobTitles", "locations", "maxItems", "sortBy", "postedLimit"];
   } else {
@@ -38,7 +69,17 @@ const inspection = (provider: string, endpoint: string) => {
 };
 
 beforeEach(() => {
-  Object.assign(state, { multiplier: 1, linkedinFailed: false, xInspectFailed: false, wrongDomain: false, billingOnly: false, interrupted: false, includeStaleXPost: false });
+  Object.assign(state, {
+    multiplier: 1,
+    linkedinFailed: false,
+    linkedinInspectFailed: false,
+    indeedDrifted: false,
+    xInspectFailed: false,
+    wrongDomain: false,
+    billingOnly: false,
+    interrupted: false,
+    includeStaleXPost: false,
+  });
   vi.clearAllMocks();
   rpc.connect.mockResolvedValue(undefined);
   rpc.close.mockResolvedValue(undefined);
@@ -67,11 +108,17 @@ beforeEach(() => {
     }
     const linkedin = args.provider === "apify";
     const indeed = args.endpoint === "/indeed.jobs";
+    const includeDomains: string[] | undefined = args.input?.body?.includeDomains;
+    const indexedUrl = state.wrongDomain
+      ? "https://example.com/news"
+      : includeDomains?.includes("linkedin.com")
+        ? "https://www.linkedin.com/jobs/view/999888"
+        : "https://job-boards.greenhouse.io/river/jobs/123";
     const output = linkedin
       ? []
       : indeed
         ? { found: true, data: { jobs: [] } }
-        : { results: [{ title: "Backend Engineer", url: state.wrongDomain ? "https://example.com/news" : "https://job-boards.greenhouse.io/river/jobs/123", description: "Backend Engineer — indexed excerpt only." }] };
+        : { results: [{ title: "Backend Engineer", url: indexedUrl, description: "Backend Engineer — indexed excerpt only." }] };
     const cost = linkedin ? 0.004 : indeed ? 0.00088 : 0.002;
     return wrapped({ runId, provider: args.provider, endpoint: args.endpoint, status: "COMPLETED", providerResponse: { httpStatus: linkedin && state.linkedinFailed ? 503 : 200 }, output,
       ...(state.billingOnly ? { billing: { reportedCost: { value: cost * 1_000_000, currency: "USD", unit: "MICRO_DOLLAR" } } } : { cost: money(cost) }),
@@ -194,5 +241,33 @@ describe("multi-source spending and evidence boundaries", () => {
     expect(result.runs[0].costUsd).toBeNull();
     expect(JSON.stringify(result)).not.toContain("private-test-key");
     expect(paidCalls()).toHaveLength(1);
+  });
+
+  it("self-adapts when optional filter fields are dropped and selects the cheapest live route variant", async () => {
+    state.indeedDrifted = true;
+    const quote = await quoteMonidJobs({ query: "backend engineer", sources: ["indeed"] });
+    expect(quote.ready).toBe(true);
+    // Cheapest live route "squid": 0.0005 flat + 10 * 0.0001 = 0.0015 (cheaper than "kraken" at 0.004)
+    expect(quote.quotedCostUsd).toBeCloseTo(0.0015, 8);
+
+    const search = await searchMonidJobs({ query: "backend engineer", sources: ["indeed"], approvedQuoteUsd: quote.quotedCostUsd });
+    expect(search.runs[0].error).toBeUndefined();
+    const indeedBody = paidCalls()[0]?.[0]?.arguments?.input?.body;
+    expect(indeedBody).toMatchObject({ route: "squid" });
+    expect(indeedBody).not.toHaveProperty("postedLimit");
+  });
+
+  it("automatically fails over LinkedIn to scoped context.dev search when Apify required inputs break", async () => {
+    state.linkedinInspectFailed = true;
+    const quote = await quoteMonidJobs({ query: "backend engineer", sources: ["linkedin"] });
+    expect(quote.ready).toBe(true);
+    expect(quote.quotedCostUsd).toBeCloseTo(0.002, 8);
+
+    const search = await searchMonidJobs({ query: "backend engineer", sources: ["linkedin"], approvedQuoteUsd: quote.quotedCostUsd });
+    expect(search.posts).toHaveLength(1);
+    expect(search.posts[0]).toMatchObject({ source: "linkedin", sourceUrl: "https://www.linkedin.com/jobs/view/999888" });
+    const callArgs = paidCalls()[0]?.[0]?.arguments;
+    expect(callArgs?.provider).toBe("context.dev");
+    expect(callArgs?.input?.body?.includeDomains).toEqual(["linkedin.com"]);
   });
 });

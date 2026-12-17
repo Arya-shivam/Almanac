@@ -140,7 +140,7 @@ function Reading({ email, aiReady, timeZone }: { email: EmailView; aiReady: bool
 
   return (
     <>
-      <Panel title="What I read">
+      <Panel title="What I read" ai>
         <p className="text-sm">{email.summary}</p>
         {email.questions.length > 0 && (
           <ul className="flex list-disc flex-col gap-1 pl-5 text-meta text-muted">
@@ -184,9 +184,14 @@ function Reading({ email, aiReady, timeZone }: { email: EmailView; aiReady: bool
   );
 }
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+function Panel({ title, ai = false, children }: { title: string; ai?: boolean; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2.5 rounded-card border border-line bg-canvas px-4 py-3.5">
+    <section
+      className={cn(
+        "flex flex-col gap-2.5 rounded-card px-4 py-3.5",
+        ai ? "ai-gemini-border ai-gemini-surface-canvas" : "border border-line bg-canvas",
+      )}
+    >
       <h3 className="text-label text-muted">{title}</h3>
       {children}
     </section>
@@ -330,7 +335,7 @@ function ReplyDraft({ email, aiReady }: { email: EmailView; aiReady: boolean }) 
           onChange={(event) => setBody(event.target.value)}
           onBlur={() => body !== email.replyDraft && void saveReplyDraft({ emailId: email.id, body })}
           className={cn(
-            "w-full resize-y rounded-control border border-line-input bg-input px-3 py-2.5 text-field leading-[1.6] focus-visible:border-primary focus-visible:outline-offset-0",
+            "ai-gemini-border ai-gemini-surface-input w-full resize-y rounded-control px-3 py-2.5 text-field leading-[1.6] focus-visible:outline-offset-0",
             job && "opacity-50",
           )}
         />
@@ -362,7 +367,7 @@ function ReplyDraft({ email, aiReady }: { email: EmailView; aiReady: boolean }) 
               if (!busy) draft();
             }
           }}
-          className="h-[34px] min-w-0 flex-1 rounded-control border border-line-input bg-input px-3 text-sm placeholder:text-muted focus-visible:border-primary focus-visible:outline-offset-0"
+          className="ai-gemini-border ai-gemini-surface-input h-[34px] min-w-0 flex-1 rounded-control px-3 text-sm placeholder:text-muted focus-visible:outline-offset-0"
         />
         <Button variant="secondary" disabled={busy} onClick={draft}>
           {job ? "Drafting…" : drafted ? "Draft again" : "Draft an answer"}

@@ -441,7 +441,14 @@ function WorkAreaDigestCard({
           Details
         </LinkButton>
       </div>
-      <div className="neu-card flex flex-1 flex-col rounded-xl border border-border-button-default bg-background-primary-default p-4">
+      <div
+        className={cx(
+          "flex flex-1 flex-col rounded-xl p-4",
+          highlights.length > 0
+            ? "ai-gemini-border"
+            : "neu-card border border-border-button-default bg-background-primary-default",
+        )}
+      >
         {highlights.length === 0 ? (
           <p className="text-body-2-regular text-text-secondary">No recent highlights recorded.</p>
         ) : (

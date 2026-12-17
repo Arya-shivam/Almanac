@@ -72,7 +72,7 @@ export function FollowUpDraftsCard({ drafts }: { drafts: FollowUpDraft[] }) {
         {drafts.slice(0, 4).map((draft) => (
           <li
             key={draft.id}
-            className="flex flex-col gap-2.5 rounded-xl border border-border-button-default bg-background-primary-default px-4 py-3"
+            className="ai-gemini-border flex flex-col gap-2.5 rounded-xl px-4 py-3"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
@@ -152,7 +152,7 @@ export function InterviewPrepAlertsCard({ packs }: { packs: InterviewPrepPack[] 
           <li key={pack.applicationId}>
             <Link
               href={`/applications/${pack.applicationId}`}
-              className="neu-card-interactive flex items-center justify-between gap-3 rounded-xl border border-border-button-default bg-background-primary-default px-4 py-3 hover:border-border-button-hover hover:bg-background-primary-hover"
+              className="ai-gemini-border flex items-center justify-between gap-3 rounded-xl px-4 py-3 hover:brightness-[0.99] dark:hover:brightness-110"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

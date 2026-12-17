@@ -652,3 +652,74 @@
     overflow: visible !important;
   }
 }
+
+/* Gemini-inspired colorful animated border for AI summaries and AI prompt textboxes */
+@property --ai-gemini-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes ai-gemini-rotate {
+  to {
+    --ai-gemini-angle: 360deg;
+  }
+}
+
+.ai-gemini-border {
+  --ai-gemini-bg: var(--color-background-primary-default);
+  border: 1.5px solid transparent;
+  background-color: transparent;
+  background-image:
+    linear-gradient(var(--ai-gemini-bg), var(--ai-gemini-bg)),
+    conic-gradient(
+      from var(--ai-gemini-angle),
+      #4285f4 0deg,
+      #7c6cf6 65deg,
+      #c066d6 130deg,
+      #ea5b7c 195deg,
+      #f59e0b 250deg,
+      #34a853 305deg,
+      #4285f4 360deg
+    );
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow:
+    0 0 0 1px light-dark(rgb(66 133 244 / 0.08), rgb(139 92 246 / 0.16)),
+    0 6px 20px -10px light-dark(rgb(99 102 241 / 0.28), rgb(139 92 246 / 0.36));
+  transition: box-shadow 220ms ease;
+}
+
+.ai-gemini-border:focus-within,
+.ai-gemini-border:focus-visible {
+  box-shadow:
+    0 0 0 1px light-dark(rgb(66 133 244 / 0.18), rgb(167 139 250 / 0.28)),
+    0 8px 26px -8px light-dark(rgb(99 102 241 / 0.42), rgb(139 92 246 / 0.5));
+}
+
+.ai-gemini-surface-secondary {
+  --ai-gemini-bg: var(--color-background-secondary-default);
+}
+
+.ai-gemini-surface-card {
+  --ai-gemini-bg: var(--color-card);
+}
+
+.ai-gemini-surface-input {
+  --ai-gemini-bg: var(--color-input);
+}
+
+.ai-gemini-surface-canvas {
+  --ai-gemini-bg: var(--color-canvas);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ai-gemini-border {
+    animation: ai-gemini-rotate 4.5s linear infinite;
+  }
+
+  .ai-gemini-border:focus-within,
+  .ai-gemini-border:focus-visible {
+    animation-duration: 2.6s;
+  }
+}

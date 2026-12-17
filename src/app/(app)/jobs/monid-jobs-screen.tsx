@@ -227,7 +227,12 @@ export function MonidJobsScreen({
     <PageHeader
       title="Monid job search"
       description="Search hiring posts, job listings and indexed careers pages from the last 24 hours; review the evidence before saving a role."
-      actions={<Link href="/jobs/opportunities" className={buttonClassName("secondary", "sm")}>Opportunities</Link>}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/jobs" className={buttonClassName("secondary", "sm")}>Wide search</Link>
+          <Link href="/jobs/opportunities" className={buttonClassName("secondary", "sm")}>Opportunities</Link>
+        </div>
+      }
     >
       <PageContainer>
         <section className="flex flex-col gap-6" aria-label="Monid job discovery">

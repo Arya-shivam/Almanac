@@ -115,7 +115,7 @@ const bars = scores.map((score, i) => {
   bar.setAttribute("width", 14);
   bar.setAttribute("height", height);
   bar.setAttribute("rx", 2);
-  bar.style.setProperty("--delay", i * 15 + "ms");
+  bar.style.setProperty("--delay", i * 9 + "ms");
   chart.append(bar);
   return bar;
 });
@@ -222,9 +222,15 @@ new IntersectionObserver(([entry]) => {
   entry.target.classList.toggle("in-view", entry.isIntersecting);
 }, { threshold: .3 }).observe(document.querySelector(".explanation"));
 
-const services = document.querySelectorAll(".tool-list button");
+const services = [...document.querySelectorAll(".tool-list button")];
+let serviceIndex = 0;
+function selectService(index) {
+  serviceIndex = index;
+  showPanel(services, services[index].dataset.service, "service", "service-");
+}
+selectService(0);
 for (const control of document.querySelectorAll("[data-service]")) {
-  control.addEventListener("click", () => showPanel(services, control.dataset.service, "service", "service-"));
+  control.addEventListener("click", () => selectService(services.findIndex(button => button.dataset.service === control.dataset.service)));
 }
 function openPrivacy() {
   if (location.hash === "#privacy") document.getElementById("privacy").open = true;
@@ -236,7 +242,7 @@ window.addEventListener("hashchange", openPrivacy);
 openPrivacy();
 
 // Keep versioned download links usable even when GitHub's API is unavailable.
-const releases = "https://api.github.com/repos/Arya-shivam/Almanac/releases/latest";
+const releases = "https://api.github.com/repos/Arya-shivam/almanac-releases/releases/latest";
 async function refreshInstallers() {
   const response = await fetch(releases, { signal: AbortSignal.timeout(5000) });
   if (!response.ok) return;
@@ -248,7 +254,7 @@ async function refreshInstallers() {
   ]);
   for (const [platform, pattern] of downloads) {
     const file = assets.find((asset) => pattern.test(asset.name));
-    if (!file?.browser_download_url?.startsWith("https://github.com/Arya-shivam/Almanac/releases/download/")) continue;
+    if (!file?.browser_download_url?.startsWith("https://github.com/Arya-shivam/almanac-releases/releases/download/")) continue;
     let link = document.querySelector('[data-os="' + platform + '"]');
     if (platform === "silicon" && !link) {
       const intel = document.querySelector('[data-os="mac"]');
@@ -825,3 +831,104 @@ showcase.addEventListener("pointerleave", () => {
 new IntersectionObserver(([entry]) => {
   entry.target.closest(".demo").classList.toggle("in-frame", entry.isIntersecting);
 }, { threshold: .28 }).observe(showcase);
+// Run each demonstration only while its panel is visible.
+function autoplay(panel, button, { label, advance, announcements, initialDelay }) {
+  let onScreen = false;
+  let enabled = true;
+  let timer;
+  function update() {
+    clearTimeout(timer);
+    const focused = panel.contains(document.activeElement) && document.activeElement !== button;
+    const playing = enabled && !paused && !reducedMotion.matches;
+    const running = playing && onScreen && !focused && !document.hidden;
+    button.hidden = reducedMotion.matches;
+    button.textContent = enabled ? "Pause autoplay" : "Resume autoplay";
+    button.setAttribute("aria-label", button.textContent + " for " + label);
+    button.disabled = paused;
+    for (const region of announcements) region.setAttribute("aria-live", running ? "off" : "polite");
+    if (running) {
+      timer = setTimeout(function tick() {
+        const delay = advance();
+        timer = setTimeout(tick, delay);
+      }, initialDelay);
+    }
+  }
+
+  function stop() {
+    enabled = false;
+    update();
+  }
+  button.addEventListener("click", () => {
+    enabled = !enabled;
+    update();
+  });
+  panel.addEventListener("focusin", update);
+  panel.addEventListener("focusout", () => queueMicrotask(update));
+  new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    update();
+  }, { threshold: .25 }).observe(panel);
+  motion.addEventListener("click", update);
+  reducedMotion.addEventListener("change", update);
+  document.addEventListener("visibilitychange", update);
+  update();
+  return stop;
+}
+
+const storyMoves = [
+  [
+    [() => { threshold.value = 65; filterRoles(); }, 700],
+    [() => { threshold.value = 85; filterRoles(); }, 2100],
+  ],
+  [[() => setDraft(true), 2900]],
+  [],
+  [[() => setStage(1), 750], [() => setStage(2), 2100]],
+];
+let storyMove = 0;
+function advanceStory() {
+  const move = storyMoves[storyIndex][storyMove++];
+  if (move) {
+    const [apply, wait] = move;
+    apply();
+    return wait;
+  }
+  const next = (storyIndex + 1) % steps.length;
+  if (next === 0) {
+    threshold.value = threshold.defaultValue;
+    filterRoles();
+    setDraft(false);
+    setStage(0);
+  }
+  selectStory(next);
+  storyMove = 0;
+  return next === 2 ? 2900 : 850;
+}
+
+const scene = document.querySelector(".scene");
+const stopStory = autoplay(scene, document.querySelector("#story-autoplay"), {
+  label: "the workflow",
+  advance: advanceStory,
+  announcements: scene.querySelectorAll("[aria-live]"),
+  initialDelay: 600,
+});
+document.querySelector("#workflow").addEventListener("click", event => {
+  if (event.target.closest("[data-story], #next-story, #rewrite, #replay, #advance")) {
+    storyMove = 0;
+    stopStory();
+  }
+});
+threshold.addEventListener("input", stopStory);
+
+const explanation = document.querySelector(".explanation");
+const stopServices = autoplay(explanation, document.querySelector("#services-autoplay"), {
+  label: "integrations",
+  initialDelay: 2900,
+  announcements: [explanation.querySelector(".service-panels")],
+  advance() {
+    selectService((serviceIndex + 1) % services.length);
+    return 3300;
+  },
+});
+for (const control of document.querySelectorAll("[data-service]")) {
+  control.addEventListener("click", stopServices);
+}

@@ -17,7 +17,23 @@ type Plan = {
   body?: Record<string, unknown>;
   queryParams?: Record<string, unknown>;
   domains?: readonly string[];
+  /** Verified fallback endpoint (e.g. context.dev web search scoped to the source domain) if a third-party scraper breaks on inspect. */
+  fallback?: Plan;
 };
+
+/**
+ * Optional filter/sorting parameters that upstream Monid providers sometimes deprecate or rename.
+ * If a live schema drops one of these, we prune it before execution rather than failing the channel.
+ * Core search, spend-bound, and domain-scoping parameters are never pruned silently.
+ */
+const PRUNABLE_OPTIONAL_FIELDS = new Set([
+  "postedLimit",
+  "sortBy",
+  "freshness",
+  "country",
+  "location",
+  "locations",
+]);
 const ATS_DOMAINS = {
   greenhouse: ["boards.greenhouse.io", "job-boards.greenhouse.io"],
   lever: ["jobs.lever.co"],
@@ -106,6 +122,21 @@ function plansFor(input: MonidJobSearchInput, now: Date = new Date()): Plan[] {
         provider: "apify",
         endpoint: "/harvestapi/linkedin-job-search",
         body: { jobTitles: [conciseTitle], locations: [location], maxItems: MONID_RESULTS_PER_SOURCE, sortBy: "date", postedLimit: "24h" },
+        fallback: {
+          source,
+          provider: "context.dev",
+          endpoint: "/web/search",
+          domains: ["linkedin.com"],
+          body: {
+            query: `${query} site:linkedin.com/jobs`,
+            numResults: MONID_RESULTS_PER_SOURCE,
+            country,
+            freshness: "last_24_hours",
+            queryFanout: false,
+            markdownOptions: { enabled: false },
+            includeDomains: ["linkedin.com"],
+          },
+        },
       };
     }
     if (source === "indeed") {
@@ -114,6 +145,21 @@ function plansFor(input: MonidJobSearchInput, now: Date = new Date()): Plan[] {
         provider: "anyapi",
         endpoint: "/indeed.jobs",
         body: { query: input.query, location, country: country === "gb" ? "uk" : country, route: "octopus", limit: MONID_RESULTS_PER_SOURCE, postedLimit: "24h" },
+        fallback: {
+          source,
+          provider: "context.dev",
+          endpoint: "/web/search",
+          domains: ["indeed.com"],
+          body: {
+            query: `${query} site:indeed.com`,
+            numResults: MONID_RESULTS_PER_SOURCE,
+            country,
+            freshness: "last_24_hours",
+            queryFanout: false,
+            markdownOptions: { enabled: false },
+            includeDomains: ["indeed.com"],
+          },
+        },
       };
     }
     const domains = source === "job-portal" ? PORTAL_DOMAINS : source === "careers" ? undefined : ATS_DOMAINS[source];
@@ -133,15 +179,41 @@ function quotedPrice(value: unknown, plan: Plan): number {
   const specFields = plan.queryParams ? inspection.input.queryParams : inspection.input.body;
   if (!specFields || (!plan.queryParams && inspection.input.bodyType !== "json")) throw new Error("Endpoint inputs changed.");
   const properties = specFields.properties;
-  if (Object.keys(sentFields).some((key) => !(key in properties)) || (specFields.required ?? []).some((key) => !(key in sentFields))) throw new Error("Endpoint inputs changed.");
+  if ((specFields.required ?? []).some((key) => !(key in sentFields))) throw new Error("Endpoint inputs changed.");
+  // Self-adapt to dropped optional filter fields without touching core query, spend-bound, or domain-scoping parameters.
+  for (const key of Object.keys(sentFields)) {
+    if (!(key in properties)) {
+      if (!PRUNABLE_OPTIONAL_FIELDS.has(key)) throw new Error("Endpoint inputs changed.");
+      delete sentFields[key];
+    }
+  }
   const price = inspection.price;
   let selected: unknown = price;
   if (price.type === "PER_UNIT_MATRIX") {
     const matrix = z.object({ selectors: z.array(z.object({ key: z.literal("route"), in: z.literal("body") })).length(1), variants: z.array(z.object({ when: z.record(z.string(), z.unknown()), price: z.unknown() })) }).parse(price);
     const routeValue = plan.body?.route ?? false;
     const matching = matrix.variants.filter((variant) => Object.keys(variant.when).length === 1 && variant.when.route === routeValue);
-    if (matching.length !== 1) throw new Error("Route quote is ambiguous.");
-    selected = matching[0].price;
+    if (matching.length === 1) {
+      selected = matching[0].price;
+    } else if (matching.length === 0 && plan.body) {
+      // Upstream provider rotated or renamed routes: select the cheapest valid single-key route automatically.
+      const candidates = matrix.variants
+        .filter((variant) => Object.keys(variant.when).length === 1 && typeof variant.when.route === "string")
+        .flatMap((variant) => {
+          const parsedVariant = simplePriceSchema.safeParse(variant.price);
+          if (!parsedVariant.success) return [];
+          const cost = parsedVariant.data.type === "PER_CALL"
+            ? parsedVariant.data.amount.value
+            : parsedVariant.data.amount.value * MONID_RESULTS_PER_SOURCE + (parsedVariant.data.flatFee?.value ?? 0);
+          return [{ route: variant.when.route as string, price: variant.price, cost }];
+        })
+        .sort((a, b) => a.cost - b.cost);
+      if (candidates.length === 0) throw new Error("Route quote is ambiguous.");
+      plan.body.route = candidates[0].route;
+      selected = candidates[0].price;
+    } else {
+      throw new Error("Route quote is ambiguous.");
+    }
   }
   if (plan.provider === "context.dev") {
     const creditPrice = z.object({ type: z.literal("PER_UNIT"), amount: moneySchema, per: z.literal(1), unit: z.literal("credit") }).parse(price);
@@ -195,15 +267,31 @@ function inspectionFailureMessage(error: unknown): string {
 
 async function inspectPlans(client: Client, signal: AbortSignal, plans: Plan[]): Promise<MonidJobsQuote> {
   const inspections = new Map<string, Promise<unknown>>();
-  const runs = await Promise.all(plans.map(async (plan) => {
+  const inspectOne = (candidate: Plan) => {
+    const key = `${candidate.provider}:${candidate.endpoint}`;
+    let inspection = inspections.get(key);
+    if (!inspection) {
+      inspection = call(client, signal, "monid_inspect", { provider: candidate.provider, endpoint: candidate.endpoint });
+      inspections.set(key, inspection);
+    }
+    return inspection;
+  };
+  const runs = await Promise.all(plans.map(async (plan, index) => {
     try {
-      const key = `${plan.provider}:${plan.endpoint}`;
-      let inspection = inspections.get(key);
-      if (!inspection) { inspection = call(client, signal, "monid_inspect", { provider: plan.provider, endpoint: plan.endpoint }); inspections.set(key, inspection); }
-      const quotedCostUsd = quotedPrice(await inspection, plan);
+      const quotedCostUsd = quotedPrice(await inspectOne(plan), plan);
       return { source: plan.source, quotedCostUsd };
-    } catch (error) {
-      return { source: plan.source, quotedCostUsd: null, error: inspectionFailureMessage(error) };
+    } catch (primaryError) {
+      if (plan.fallback) {
+        try {
+          const fallback = plan.fallback;
+          const quotedCostUsd = quotedPrice(await inspectOne(fallback), fallback);
+          plans[index] = fallback;
+          return { source: fallback.source, quotedCostUsd };
+        } catch {
+          // Fall through to report the primary endpoint failure if fallback is also unavailable.
+        }
+      }
+      return { source: plan.source, quotedCostUsd: null, error: inspectionFailureMessage(primaryError) };
     }
   }));
   const availableRuns = runs.filter((run) => run.quotedCostUsd !== null);

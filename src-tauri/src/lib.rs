@@ -407,8 +407,8 @@ mod unit_tests {
         assert!(
             endpoints
                 .iter()
-                .any(|e| e.as_str().unwrap_or_default().contains("Arya-shivam/dossier/releases/latest/download/latest.json")),
-            "updater endpoints must point to Arya-shivam/dossier latest.json"
+                .any(|e| e.as_str().unwrap_or_default().contains("Arya-shivam/almanac-releases/releases/latest/download/latest.json")),
+            "updater endpoints must point to Arya-shivam/almanac-releases latest.json"
         );
     }
 }
