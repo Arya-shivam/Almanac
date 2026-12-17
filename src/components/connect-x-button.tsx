@@ -13,6 +13,7 @@ type XAuthPollResponse = {
 };
 
 const POLL_MS = 1_000;
+const CONNECT_TIMEOUT_MS = 10 * 60_000;
 
 export function ConnectXButton({
   connected,
@@ -65,12 +66,23 @@ export function ConnectXButton({
         toast(data.error ?? "Could not open X sign-in window.");
         return;
       }
-      toast("Sign into X in the Almanac window — bookmarks will sync automatically once you're in.");
+      if (!mountedRef.current) return;
+      toast("Sign into X in the Almanac window. Bookmark sync starts after sign-in.");
 
+      const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+      let polling = false;
       pollTimerRef.current = setInterval(() => {
+        if (polling || !mountedRef.current) return;
+        if (Date.now() >= deadline) {
+          stopPolling();
+          setPhase("idle");
+          toast("X sign-in timed out. Try connecting again.");
+          return;
+        }
+        polling = true;
         void (async () => {
           try {
-            const pollRes = await fetch("/api/desktop/x-auth", { cache: "no-store" });
+            const pollRes = await fetch("/api/desktop/x-auth", { cache: "no-store", signal: AbortSignal.timeout(8_000) });
             if (!pollRes.ok) return;
             const pollData = (await pollRes.json()) as XAuthPollResponse;
             if (!mountedRef.current) return;
@@ -80,11 +92,16 @@ export function ConnectXButton({
               if (autoSyncOnConnect) {
                 setPhase("syncing");
                 toast("X connected! Syncing your bookmarks now…");
-                const syncRes = await syncBookmarksAction({ runCli: true });
-                if (mountedRef.current) {
-                  toastResult(syncRes);
-                  setPhase("idle");
-                  router.refresh();
+                try {
+                  const syncRes = await syncBookmarksAction({ runCli: true });
+                  if (mountedRef.current) toastResult(syncRes);
+                } catch {
+                  if (mountedRef.current) toast("X is connected. Open Bookmarks to retry the first sync.");
+                } finally {
+                  if (mountedRef.current) {
+                    setPhase("idle");
+                    router.refresh();
+                  }
                 }
               } else {
                 setPhase("idle");
@@ -101,7 +118,9 @@ export function ConnectXButton({
               toast(pollData.error ?? "X sign-in failed.");
             }
           } catch {
-            // Keep polling on transient loopback hiccups.
+            // Retry transient local connection errors until the deadline.
+          } finally {
+            polling = false;
           }
         })();
       }, POLL_MS);

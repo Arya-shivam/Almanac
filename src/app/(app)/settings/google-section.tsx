@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 
 import { useTrackSave } from "@/components/save-tracker";
 import { SyncRangePicker } from "@/components/sync-range-picker";
@@ -93,7 +93,9 @@ export function GoogleSection({
   initial,
   browserTimeZone,
   redirectUri,
+  desktopSignIn = false,
 }: {
+  desktopSignIn?: boolean;
   connection: GoogleConnectionView;
   client: GoogleClientView;
   initial: GoogleSettings;
@@ -103,6 +105,12 @@ export function GoogleSection({
 }) {
   const track = useTrackSave();
   const router = useRouter();
+  useEffect(() => {
+    if (!desktopSignIn) return;
+    const refresh = () => router.refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [desktopSignIn, router]);
   const [settings, setSettings] = useState(initial);
   const [timeZone, setTimeZone] = useState(initial.workTimeZone ?? "");
   const [calendarId, setCalendarId] = useState(initial.calendarId);
@@ -217,8 +225,7 @@ export function GoogleSection({
         ) : (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-muted">
-              You&apos;ll sign in on Google&apos;s own page and choose what Almanac may do. Tokens are stored encrypted on your server and
-              never leave it, except to talk to Google. You can connect multiple Gmail accounts.
+              You&apos;ll sign in on Google&apos;s own page and choose what Almanac may do. Almanac stores your connection credentials encrypted. You can connect multiple Gmail accounts.
             </p>
             <a href="/api/google/connect?add=1" className={buttonClassName("primary", "md", "hover:text-on-primary")}>
               Connect Google account
@@ -376,7 +383,10 @@ export function GoogleSection({
         </>
       )}
 
-      <ClientCard initial={client} connected={connection.status === "connected"} />
+      <details open={!desktopSignIn}>
+        <summary className="mb-3 cursor-pointer text-control text-muted">Advanced Google setup</summary>
+        <ClientCard initial={client} connected={connection.status === "connected"} desktopSignIn={desktopSignIn} />
+      </details>
 
       <ConfirmDialog
         open={disconnectTarget !== null}
@@ -463,7 +473,7 @@ const SECRET_PLACEHOLDER: Record<GoogleClientView["secretState"], string> = {
  * leave its field. Saved here, they override the DOSSIER_GOOGLE_CLIENT_*
  * variables. A different client ID disconnects the account.
  */
-function ClientCard({ initial, connected }: { initial: GoogleClientView; connected: boolean }) {
+function ClientCard({ initial, connected, desktopSignIn = false }: { initial: GoogleClientView; connected: boolean; desktopSignIn?: boolean }) {
   const track = useTrackSave();
   const router = useRouter();
   const [view, setView] = useState(initial);
@@ -493,7 +503,7 @@ function ClientCard({ initial, connected }: { initial: GoogleClientView; connect
       <div className="flex flex-col gap-1">
         <h3 className="text-control font-medium">OAuth client</h3>
         <p className="text-meta text-muted">
-          {connected ? "Changing the client ID disconnects your Google account; connect again afterwards." : "Saved on this server, so no restart is needed."}
+          {connected ? "Changing this client ID disconnects accounts that use this custom client." : "Saved on this server, so no restart is needed."}
         </p>
       </div>
       <div className="grid grid-cols-1 gap-x-[18px] gap-y-5 sm:grid-cols-2">
@@ -538,6 +548,11 @@ function ClientCard({ initial, connected }: { initial: GoogleClientView; connect
           )}
         </div>
       </div>
+      {desktopSignIn && view.id && (view.secretState === "set" || view.secretState === "env") && (
+        <a href="/api/google/connect?add=1&custom=1" className={buttonClassName("secondary", "sm", "self-start")}>
+          Connect with custom client
+        </a>
+      )}
     </Card>
   );
 }

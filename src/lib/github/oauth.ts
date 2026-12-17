@@ -7,7 +7,7 @@ import { WorkArea } from "@/generated/prisma/enums";
 import { env, type Env } from "@/lib/env";
 import { deriveKey } from "@/lib/keys";
 import { prisma } from "@/lib/prisma";
-import { decryptSecret, encryptSecret, GITHUB_CLIENT_SECRET, GITHUB_TOKEN, SecretUnreadable } from "@/lib/secrets";
+import { decryptSecret, encryptSecret, GITHUB_CLIENT_SECRET, GITHUB_REFRESH_TOKEN, GITHUB_TOKEN, SecretUnreadable } from "@/lib/secrets";
 import type { SettingsData } from "@/lib/settings";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -157,13 +157,20 @@ export async function saveGitHubAccount({
   token,
   scopes = "",
   defaultArea = WorkArea.PERSONAL,
+  device,
 }: {
+  device?: { clientId: string; refreshToken: string; expiresAt: Date };
   token: string;
   scopes?: string;
   defaultArea?: WorkArea;
 }) {
   const viewer = await fetchGitHubViewer(token);
   const accessTokenEnc = encryptSecret(GITHUB_TOKEN, token);
+  const credentials = {
+    deviceClientId: device?.clientId ?? null,
+    refreshTokenEnc: device ? encryptSecret(GITHUB_REFRESH_TOKEN, device.refreshToken) : null,
+    tokenExpiresAt: device?.expiresAt ?? null,
+  };
   return prisma.gitHubAccount.upsert({
     where: { githubUserId: viewer.githubUserId },
     create: {
@@ -172,6 +179,7 @@ export async function saveGitHubAccount({
       name: viewer.name,
       avatarUrl: viewer.avatarUrl,
       accessTokenEnc,
+      ...credentials,
       scopes,
       defaultArea,
     },
@@ -180,6 +188,7 @@ export async function saveGitHubAccount({
       name: viewer.name,
       avatarUrl: viewer.avatarUrl,
       accessTokenEnc,
+      ...credentials,
       scopes,
       syncProblem: null,
     },

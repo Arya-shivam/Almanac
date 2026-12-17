@@ -142,6 +142,10 @@ const schema = z.object({
   // GitHub OAuth app for connecting multiple GitHub accounts. Settings → GitHub can save one instead.
   DOSSIER_GITHUB_CLIENT_ID: optional(z.string().trim()),
   DOSSIER_GITHUB_CLIENT_SECRET: optional(z.string().trim()),
+  DOSSIER_DESKTOP_GOOGLE_CLIENT_ID: optional(z.string().trim()),
+  DOSSIER_DESKTOP_GOOGLE_CLIENT_SECRET: optional(z.string().trim()),
+  DOSSIER_DESKTOP_GITHUB_CLIENT_ID: optional(z.string().trim()),
+  DOSSIER_DESKTOP_GITHUB_APP_SLUG: optional(z.string().trim().regex(/^[a-z0-9-]+$/)),
   // Optional TypeSafe AI Jev (System 1 fast classifier) key & model.
   DOSSIER_JEV_API_KEY: optional(z.string().trim()),
   TYPESAFE_API_KEY: optional(z.string().trim()),

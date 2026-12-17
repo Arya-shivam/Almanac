@@ -9,6 +9,7 @@ import { decryptSecret, GOOGLE_CLIENT_SECRET, SecretUnreadable } from "@/lib/sec
 import type { SettingsData } from "@/lib/settings";
 import { loadSettings } from "@/lib/settings-data";
 
+import { desktopGoogleClient } from "./desktop-oauth";
 import { googleUrl } from "./endpoints";
 import { GoogleError } from "./errors";
 
@@ -84,8 +85,8 @@ export async function loadGoogleClientConfig(): Promise<GoogleClientConfig> {
 }
 
 /** The client in effect, or null while Google isn't set up. */
-export async function googleClient(): Promise<{ id: string; secret: string } | null> {
-  return (await loadGoogleClientConfig()).client;
+export async function googleClient(): Promise<{ id: string; secret?: string } | null> {
+  return (await loadGoogleClientConfig()).client ?? desktopGoogleClient();
 }
 
 /** Where Google sends the browser back to: DOSSIER_PUBLIC_URL, else the address in use. */
@@ -133,12 +134,14 @@ export function authorizeUrl({
   state,
   scopes,
   includeGrantedScopes = true,
+  challenge,
 }: {
   clientId: string;
   redirect: string;
   state: string;
   scopes: readonly string[];
   includeGrantedScopes?: boolean;
+  challenge?: string;
 }): string {
   const url = new URL(googleUrl("accounts", "/o/oauth2/v2/auth"));
   url.search = new URLSearchParams({
@@ -147,6 +150,7 @@ export function authorizeUrl({
     response_type: "code",
     scope: [...new Set(scopes)].join(" "),
     access_type: "offline",
+    ...(challenge ? { code_challenge: challenge, code_challenge_method: "S256" } : {}),
     ...(includeGrantedScopes ? { include_granted_scopes: "true" } : {}),
     prompt: "select_account consent",
     state,
@@ -188,17 +192,26 @@ async function postToken(body: Record<string, string>, signal?: AbortSignal): Pr
 }
 
 /** Trades the code from the callback for tokens. */
-export async function exchangeCode(code: string, redirect: string): Promise<TokenAnswer> {
-  const client = await googleClient();
-  if (!client) throw new GoogleError("not-configured", NOT_CONFIGURED);
-  return postToken({ code, client_id: client.id, client_secret: client.secret, redirect_uri: redirect, grant_type: "authorization_code" });
+export async function exchangeCode(code: string, redirect: string, desktop?: { clientId: string; verifier: string }): Promise<TokenAnswer> {
+  const client = desktop ? desktopGoogleClient() : (await loadGoogleClientConfig()).client;
+  if (!client || (desktop && desktop.clientId !== client.id)) throw new GoogleError("not-configured", NOT_CONFIGURED);
+  return postToken({
+    code, client_id: client.id, redirect_uri: redirect, grant_type: "authorization_code",
+    ...(client.secret ? { client_secret: client.secret } : {}),
+    ...(desktop ? { code_verifier: desktop.verifier } : {}),
+  });
 }
 
 /** A fresh access token from the refresh token. */
-export async function refreshAccessToken(refreshToken: string, signal?: AbortSignal): Promise<TokenAnswer> {
-  const client = await googleClient();
-  if (!client) throw new GoogleError("not-configured", NOT_CONFIGURED);
-  return postToken({ refresh_token: refreshToken, client_id: client.id, client_secret: client.secret, grant_type: "refresh_token" }, signal);
+export async function refreshAccessToken(refreshToken: string, signal?: AbortSignal, desktopClientId?: string | null): Promise<TokenAnswer> {
+  const client = desktopClientId ? desktopGoogleClient() : (await loadGoogleClientConfig()).client;
+  if (!client || (desktopClientId && desktopClientId !== client.id)) {
+    throw new GoogleError("not-configured", "Reconnect your Google account to Almanac.");
+  }
+  return postToken({
+    refresh_token: refreshToken, client_id: client.id, grant_type: "refresh_token",
+    ...(client.secret ? { client_secret: client.secret } : {}),
+  }, signal);
 }
 
 /** Tells Google to forget the grant. Best effort: a token that's already gone is fine. */

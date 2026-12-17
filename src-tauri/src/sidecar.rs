@@ -162,6 +162,17 @@ impl ManagedSidecar {
             .stdout(Stdio::from(stdout_log))
             .stderr(Stdio::from(stderr_log));
 
+        for (key, value) in [
+            ("DOSSIER_DESKTOP_GOOGLE_CLIENT_ID", option_env!("DOSSIER_DESKTOP_GOOGLE_CLIENT_ID")),
+            ("DOSSIER_DESKTOP_GOOGLE_CLIENT_SECRET", option_env!("DOSSIER_DESKTOP_GOOGLE_CLIENT_SECRET")),
+            ("DOSSIER_DESKTOP_GITHUB_CLIENT_ID", option_env!("DOSSIER_DESKTOP_GITHUB_CLIENT_ID")),
+            ("DOSSIER_DESKTOP_GITHUB_APP_SLUG", option_env!("DOSSIER_DESKTOP_GITHUB_APP_SLUG")),
+        ] {
+            if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+                cmd.env(key, value);
+            }
+        }
+
         if let Some(bridge) = control_bridge {
             cmd.env("DOSSIER_DESKTOP_CONTROL_PORT", bridge.port.to_string())
                 .env("DOSSIER_DESKTOP_CONTROL_TOKEN", &bridge.token);

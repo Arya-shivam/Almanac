@@ -15,7 +15,9 @@ import { isDesktopMode } from "@/lib/desktop-bootstrap";
 import { hasDesktopXAuthBridge } from "@/lib/desktop-x-auth";
 import { env } from "@/lib/env";
 import { defaultFieldTheoryPath } from "@/lib/bookmarks/sync";
+import { githubDeviceClientId } from "@/lib/github/device";
 import { githubRedirectUri, loadGitHubClientConfig } from "@/lib/github/oauth";
+import { desktopGoogleClient } from "@/lib/google/desktop-oauth";
 import { googleConnection } from "@/lib/google/account";
 import { loadGoogleClientConfig, redirectUri } from "@/lib/google/oauth";
 import { defaultChromeHistoryPath, listChromeProfiles } from "@/lib/learning/chrome-history";
@@ -28,6 +30,7 @@ import { loadSettings } from "@/lib/settings-data";
 import { availableUpdate } from "@/lib/update-check";
 import { USAGE_PING_HOST, usagePingChoice } from "@/lib/usage-ping";
 
+import { AccountConnections } from "./account-connections";
 import { AiBehaviour } from "./ai-behaviour";
 import { AiProviderSection } from "./ai-provider-section";
 import { DataSection } from "./data-section";
@@ -47,12 +50,27 @@ export const metadata: Metadata = { title: "Settings" };
 /** Settings (PRD §6.8); the section is in `?section=` (E10-1). */
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const params = await searchParams;
-  const section = settingsSectionFromParam(params.section);
+  const section = settingsSectionFromParam(params.section ?? (isDesktopMode() ? "accounts" : undefined));
   const settings = await loadSettings();
+
+  const githubInstallUrl = env.DOSSIER_DESKTOP_GITHUB_APP_SLUG
+    ? `https://github.com/apps/${env.DOSSIER_DESKTOP_GITHUB_APP_SLUG}/installations/new`
+    : undefined;
 
   return (
     <SettingsScreen section={section}>
-      {section === "ai" ? (
+      {section === "accounts" ? (
+        <AccountConnections
+          googleConnected={(await googleConnection()).status === "connected"}
+          googleDesktop={Boolean(desktopGoogleClient())}
+          githubCount={await prisma.gitHubAccount.count()}
+          githubDesktop={Boolean(githubDeviceClientId())}
+          githubInstallUrl={githubInstallUrl}
+          desktopX={hasDesktopXAuthBridge()}
+          xConnected={secretState(X_COOKIE_CT0, settings.xCookieCt0Enc) === "set"
+            && secretState(X_COOKIE_AUTH_TOKEN, settings.xCookieAuthTokenEnc) === "set"}
+        />
+      ) : section === "ai" ? (
         <>
           <AiProviderSection initial={await loadAiSettingsView()} codexProfiles={await listCodexProfiles()} />
           <JevSection initial={await loadJevSettingsView()} />
@@ -65,6 +83,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           <GoogleNotice outcome={typeof params.google === "string" ? params.google : null} />
           <GoogleSection
             connection={await googleView()}
+            desktopSignIn={Boolean(desktopGoogleClient())}
             client={await googleClientView()}
             browserTimeZone={(await userTimeZone()) ?? null}
             redirectUri={redirectUri(await requestOrigin())}
@@ -88,6 +107,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       ) : section === "github" ? (
         <GitHubSection
           accounts={await githubAccountsView()}
+          deviceSignIn={Boolean(githubDeviceClientId())}
+          installUrl={githubInstallUrl}
           client={await githubClientView()}
           redirectUri={githubRedirectUri(await requestOrigin())}
           outcome={typeof params.github === "string" ? params.github : null}

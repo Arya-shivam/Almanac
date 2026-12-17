@@ -109,7 +109,9 @@ export async function saveGoogleAccount({
   email,
   refreshToken,
   scopes,
+  desktopClientId = null,
 }: {
+  desktopClientId?: string | null;
   email: string;
   refreshToken: string | undefined;
   scopes: string;
@@ -119,14 +121,15 @@ export async function saveGoogleAccount({
     prisma.googleAccount.findUnique({ where: { email: normalized } }),
     prisma.googleAccount.count(),
   ]);
-  const refreshTokenEnc = refreshToken ? encryptSecret(GOOGLE_TOKEN, refreshToken) : existing?.refreshTokenEnc;
+  const sameClient = existing && existing.desktopClientId === desktopClientId;
+  const refreshTokenEnc = refreshToken ? encryptSecret(GOOGLE_TOKEN, refreshToken) : sameClient ? existing.refreshTokenEnc : null;
   if (!refreshTokenEnc) {
     throw new GoogleError(
       "rejected",
       "Google didn't give Dossier lasting access. Remove Dossier at myaccount.google.com/permissions and connect again.",
     );
   }
-  const merged = existing
+  const merged = sameClient && !desktopClientId
     ? [...new Set([...existing.scopes.split(/\s+/), ...scopes.split(/\s+/)])].filter(Boolean).join(" ")
     : scopes;
 
@@ -136,10 +139,12 @@ export async function saveGoogleAccount({
       email: normalized,
       isPrimary: count === 0,
       refreshTokenEnc,
+      desktopClientId,
       scopes: merged,
     },
     update: {
       refreshTokenEnc,
+      desktopClientId,
       scopes: merged,
       syncProblem: null,
     },
@@ -162,10 +167,11 @@ export async function setPrimaryGoogleAccount(accountId: string): Promise<void> 
  * Disconnects one Google account (when `accountId` is given) or all connected
  * Google accounts (when omitted). Revokes tokens at Google; fetched mail stays.
  */
-export async function disconnectGoogle(accountId?: string): Promise<void> {
-  const targets = accountId
+export async function disconnectGoogle(accountId?: string, { legacyOnly = false } = {}): Promise<void> {
+  const accounts = accountId
     ? await prisma.googleAccount.findMany({ where: { id: accountId } })
     : await loadGoogleAccounts();
+  const targets = legacyOnly ? accounts.filter((account) => !account.desktopClientId) : accounts;
   if (targets.length === 0) return;
 
   for (const account of targets) {
@@ -177,15 +183,13 @@ export async function disconnectGoogle(accountId?: string): Promise<void> {
     tokens.delete(account.id);
   }
 
-  if (accountId) {
-    await prisma.googleAccount.deleteMany({ where: { id: accountId } });
+  await prisma.googleAccount.deleteMany({ where: { id: { in: targets.map((account) => account.id) } } });
+  if (accountId || legacyOnly) {
     // Ensure a primary account remains if others are still connected.
     const remaining = await loadGoogleAccounts();
     if (remaining.length > 0 && !remaining.some((a) => a.isPrimary)) {
       await prisma.googleAccount.update({ where: { id: remaining[0].id }, data: { isPrimary: true } });
     }
-  } else {
-    await prisma.googleAccount.deleteMany();
   }
 }
 
@@ -208,7 +212,7 @@ export async function accessToken(group: ScopeGroup, signal?: AbortSignal, accou
   } catch {
     throw new GoogleError("revoked", "The saved Google access can't be read, probably since DOSSIER_SECRET changed. Connect your Google account again.");
   }
-  const answer = await refreshAccessToken(refreshToken, signal);
+  const answer = await refreshAccessToken(refreshToken, signal, account.desktopClientId);
   tokens.set(account.id, { token: answer.access_token, expires: Date.now() + answer.expires_in * 1000 });
   return answer.access_token;
 }

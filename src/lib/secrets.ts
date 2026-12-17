@@ -25,6 +25,7 @@ export const GOOGLE_CLIENT_SECRET: SecretKind = { purpose: "google-client-secret
 /** A connected GitHub account's OAuth token or PAT. */
 export const GITHUB_TOKEN: SecretKind = { purpose: "github-token-encryption", associatedData: "dossier github token v1" };
 /** The GitHub OAuth app's client secret, entered in Settings → GitHub. */
+export const GITHUB_REFRESH_TOKEN: SecretKind = { purpose: "github-refresh-token-encryption", associatedData: "almanac github refresh token v1" };
 export const GITHUB_CLIENT_SECRET: SecretKind = { purpose: "github-client-secret-encryption", associatedData: "dossier github client secret v1" };
 /** Optional X (Twitter) session ct0 CSRF cookie for Field Theory bookmark sync when Chrome cookies are locked/App-Bound on Windows. */
 export const X_COOKIE_CT0: SecretKind = { purpose: "x-cookie-encryption", associatedData: "dossier x cookie ct0 v1" };

@@ -2,7 +2,7 @@ import "server-only";
 
 import { DigestKind, WorkArea } from "@/generated/prisma/enums";
 import { loadChromeTabsSnapshot } from "@/lib/chrome/open-tabs";
-import { decryptGitHubToken } from "@/lib/github/oauth";
+import { githubAccountToken } from "@/lib/github/account-token";
 import type { RepoActivity } from "@/lib/github/sync";
 import { logServerError } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
@@ -172,7 +172,7 @@ async function getPersonalGitHubToken(): Promise<{ token: string; username: stri
     accounts.find((a) => a.defaultArea === WorkArea.PERSONAL) ?? accounts[0];
   if (!preferred) return null;
   try {
-    return { token: decryptGitHubToken(preferred.accessTokenEnc), username: preferred.username };
+    return { token: await githubAccountToken(preferred), username: preferred.username };
   } catch {
     return null;
   }

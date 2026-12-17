@@ -812,6 +812,7 @@ model GoogleAccount {
   isPrimary       Boolean        @default(false)
   /// The OAuth refresh token, encrypted like the API keys (GOOGLE_TOKEN).
   refreshTokenEnc String
+  desktopClientId String?
   /// The scopes Google granted, space-separated.
   scopes          String         @default("")
   /// Where the inbox check carries on from (Gmail's history id).
@@ -1010,6 +1011,9 @@ model GitHubAccount {
   name           String             @default("")
   avatarUrl      String             @default("")
   accessTokenEnc String
+  deviceClientId String?
+  refreshTokenEnc String?
+  tokenExpiresAt DateTime?
   scopes         String             @default("")
   defaultArea    WorkArea           @default(PERSONAL)
   lastSyncAt     DateTime?

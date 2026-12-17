@@ -78,6 +78,10 @@ jobs:
       - name: Build Tauri installers & attach to GitHub Release
         uses: tauri-apps/tauri-action@v0
         env:
+          DOSSIER_DESKTOP_GOOGLE_CLIENT_ID: ${{ vars.ALMANAC_GOOGLE_DESKTOP_CLIENT_ID }}
+          DOSSIER_DESKTOP_GOOGLE_CLIENT_SECRET: ${{ secrets.ALMANAC_GOOGLE_DESKTOP_CLIENT_SECRET }}
+          DOSSIER_DESKTOP_GITHUB_CLIENT_ID: ${{ vars.ALMANAC_GITHUB_APP_CLIENT_ID }}
+          DOSSIER_DESKTOP_GITHUB_APP_SLUG: ${{ vars.ALMANAC_GITHUB_APP_SLUG }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

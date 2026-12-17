@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveSyncWindow, type SyncRangeInput } from "@/lib/sync-range";
 import { lastKnownTimeZone } from "@/lib/time-zone";
 
-import { decryptGitHubToken } from "./oauth";
+import { githubAccountToken } from "./account-token";
 
 export type RepoActivity = {
   accountId: string;
@@ -216,7 +216,7 @@ export async function syncGitHubWork({
   for (const account of accounts) {
     if (signal?.aborted) break;
     try {
-      const token = decryptGitHubToken(account.accessTokenEnc);
+      const token = await githubAccountToken(account);
       const userLower = account.username.toLowerCase();
       const knownLogins = new Set<string>(allConnectedUsernames);
       const knownEmails = new Set<string>();
@@ -225,7 +225,7 @@ export async function syncGitHubWork({
       // 1. Fetch recently pushed repos, user events (catches ALL feature branches!),
       //    commit search, open PRs, and open issues in parallel.
       const [repos, events, searchedCommits, prsRes, issuesRes] = await Promise.all([
-        ghFetch<GhRepo[]>(
+        account.deviceClientId ? listInstalledRepos(token, signal) : ghFetch<GhRepo[]>(
           token,
           "/user/repos?sort=pushed&direction=desc&per_page=30&affiliation=owner,collaborator,organization_member",
           signal,
@@ -248,6 +248,9 @@ export async function syncGitHubWork({
         ).catch(() => ({ items: [] })),
       ]);
 
+      const granted = account.deviceClientId ? new Set(repos.map((repo) => repo.full_name.toLowerCase())) : null;
+      if (granted && !granted.size) throw new Error("Give Almanac access to your repositories on GitHub, then sync again.");
+      const allowsRepo = (name: string) => !granted || granted.has(name.toLowerCase());
       const activeRepos = repos.filter((r) => r.pushed_at && r.pushed_at >= sinceIso).slice(0, 20);
 
       const repoMap = new Map<string, RepoActivity>();
@@ -308,6 +311,7 @@ export async function syncGitHubWork({
       for (const ev of events) {
         if (ev.type !== "PushEvent" || ev.created_at < sinceIso || (untilIso && ev.created_at > untilIso) || !ev.repo?.name) continue;
         const fullName = ev.repo.name;
+        if (!allowsRepo(fullName)) continue;
         for (const c of ev.payload?.commits ?? []) {
           addCommit(fullName, {
             sha: c.sha,
@@ -322,6 +326,7 @@ export async function syncGitHubWork({
       //    pushed with a work account while authored under a personal git email!)
       for (const pr of prsRes.items) {
         const fullName = repoNameFromUrl(pr.repository_url);
+        if (!allowsRepo(fullName)) continue;
         const entry = ensureRepo(fullName);
         entry.openPrs.push({ number: pr.number, title: pr.title, url: pr.html_url, updatedAt: pr.updated_at });
         totalPrs++;
@@ -345,7 +350,7 @@ export async function syncGitHubWork({
       // C. Collect commits from GitHub Commit Search (covers repos/branches indexed by author)
       for (const item of searchedCommits.items) {
         const fullName = item.repository?.full_name;
-        if (!fullName) continue;
+        if (!fullName || !allowsRepo(fullName)) continue;
         addCommit(fullName, {
           sha: item.sha,
           message: item.commit.message,
@@ -404,14 +409,16 @@ export async function syncGitHubWork({
       }
 
       for (const issue of issuesRes.items) {
-        const entry = ensureRepo(repoNameFromUrl(issue.repository_url));
+        const fullName = repoNameFromUrl(issue.repository_url);
+        if (!allowsRepo(fullName)) continue;
+        const entry = ensureRepo(fullName);
         entry.openIssues.push({ number: issue.number, title: issue.title, url: issue.html_url, updatedAt: issue.updated_at });
         totalIssues++;
       }
 
       // Ensure pinned repos show up even if quiet this week
       for (const cfg of account.repos) {
-        if (cfg.pinned || cfg.nextStep.trim()) ensureRepo(cfg.fullName);
+        if ((cfg.pinned || cfg.nextStep.trim()) && allowsRepo(cfg.fullName)) ensureRepo(cfg.fullName);
       }
 
       // Upsert discovered repos so users can easily toggle Office/Personal on /work
@@ -445,6 +452,27 @@ export async function syncGitHubWork({
     signal,
   );
   return { accounts: accounts.length, commits: totalCommits, openPrs: totalPrs, openIssues: totalIssues };
+}
+
+async function listInstalledRepos(token: string, signal?: AbortSignal): Promise<GhRepo[]> {
+  type Installation = { id: number };
+  const repositories = new Map<string, GhRepo>();
+  for (let page = 1; ; page++) {
+    const { installations } = await ghFetch<{ installations: Installation[] }>(
+      token, `/user/installations?per_page=100&page=${page}`, signal,
+    );
+    for (const { id } of installations) {
+      for (let repoPage = 1; ; repoPage++) {
+        const result = await ghFetch<{ repositories: GhRepo[] }>(
+          token, `/user/installations/${id}/repositories?per_page=100&page=${repoPage}`, signal,
+        );
+        for (const repo of result.repositories) repositories.set(repo.full_name.toLowerCase(), repo);
+        if (result.repositories.length < 100) break;
+      }
+    }
+    if (installations.length < 100) break;
+  }
+  return [...repositories.values()].sort((a, b) => (b.pushed_at ?? "").localeCompare(a.pushed_at ?? ""));
 }
 
 async function buildWorkDigest(

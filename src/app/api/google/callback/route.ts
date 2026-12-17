@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { saveGoogleAccount } from "@/lib/google/account";
+import { consumeDesktopGoogleGrant, isDesktopGoogleState } from "@/lib/google/desktop-oauth";
 import { GoogleError } from "@/lib/google/errors";
 import { emailFromIdToken, exchangeCode, redirectUri, verifyState } from "@/lib/google/oauth";
 import { publicOrigin } from "@/lib/google/origin";
@@ -17,7 +18,7 @@ function desktopReturnPage(outcome: string): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f8f7f4;color:#18181b}main{max-width:420px;padding:28px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;text-align:center}h1{font-size:18px;margin:0 0 8px}p{font-size:14px;color:#52525b;line-height:1.5;margin:0}</style></head><body><main><h1>${title}</h1><p>${body}</p></main></body></html>`;
   return new Response(html, {
     status: ok ? 200 : 400,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store" },
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "referrer-policy": "no-referrer" },
   });
 }
 
@@ -45,16 +46,19 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   if (!session && !desktopExternalBrowser) return NextResponse.redirect(new URL("/login", origin));
   const params = request.nextUrl.searchParams;
-  if (!(await verifyState(params.get("state")))) return back("expired");
+  const state = params.get("state");
+  const native = isDesktopGoogleState(state);
+  const grant = native && env.DOSSIER_DESKTOP ? consumeDesktopGoogleGrant(state) : null;
+  if (native ? !grant : !(await verifyState(state))) return back("expired");
   if (params.get("error")) return back(params.get("error") === "access_denied" ? "denied" : "failed");
   const code = params.get("code");
   if (!code) return back("failed");
 
   try {
-    const tokens = await exchangeCode(code, redirectUri(origin));
+    const tokens = await exchangeCode(code, grant?.redirect ?? redirectUri(origin), grant ?? undefined);
     const email = emailFromIdToken(tokens.id_token);
     if (!email) return back("failed");
-    await saveGoogleAccount({ email, refreshToken: tokens.refresh_token, scopes: tokens.scope });
+    await saveGoogleAccount({ email, refreshToken: tokens.refresh_token, scopes: tokens.scope, desktopClientId: grant?.clientId });
     return back("connected");
   } catch (error) {
     if (!(error instanceof GoogleError)) logServerError("google callback", error);

@@ -28,6 +28,7 @@ import type { ChromeProfileInfo } from "@/lib/learning/chrome-history";
 import type { SecretState } from "@/lib/secrets";
 import type { SyncRangeInput } from "@/lib/sync-range";
 
+import { GitHubDeviceConnect } from "./github-device-connect";
 import { SettingsSectionIntro } from "./settings-screen";
 
 export type GitHubAccountView = {
@@ -72,7 +73,11 @@ export function GitHubSection({
   redirectUri,
   nightly,
   outcome,
+  deviceSignIn = false,
+  installUrl,
 }: {
+  deviceSignIn?: boolean;
+  installUrl?: string;
   accounts: GitHubAccountView[];
   client: GitHubClientView;
   redirectUri: string;
@@ -267,7 +272,10 @@ export function GitHubSection({
         )}
       </Card>
 
-      {/* Quick PAT connect (works with zero OAuth setup!) */}
+      {deviceSignIn && <GitHubDeviceConnect installUrl={installUrl} />}
+
+      <details open={!deviceSignIn} className="flex flex-col gap-3">
+        <summary className="mb-3 cursor-pointer text-control text-muted">Advanced GitHub setup</summary>
       <Card className="flex flex-col gap-3">
         <h3 className="text-field font-medium">Quick connect with Personal Access Token</h3>
         <p className="text-meta text-muted">
@@ -324,6 +332,8 @@ export function GitHubSection({
           </Button>
         </div>
       </Card>
+
+      </details>
 
       {/* Nightly 12 AM cron & local paths */}
       <Card padding="none" className="flex flex-col px-7 pt-1.5 pb-6">
@@ -421,13 +431,13 @@ export function GitHubSection({
               <div className="min-w-0 flex-[1_1_280px]">
                 <h4 className="text-control font-medium text-ink">X Bookmarks automatic sync</h4>
                 <p className="text-meta text-muted">
-                  Sign into X once inside Almanac so bookmark sync runs automatically every day — even while Chrome is open. Session cookies are stored encrypted with AES-256-GCM and refreshed automatically.
+                  Sign into X inside Almanac to sync bookmarks while the desktop app is running. Reconnect if your X session expires.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className={cn("inline-flex items-center gap-1.5 text-meta font-medium", xCookiesSaved ? "text-success" : "text-muted")}>
                   <span aria-hidden className={cn("size-2 rounded-full", xCookiesSaved ? "bg-success" : "bg-muted/50")} />
-                  {xCookiesSaved ? "Connected (AES-256-GCM)" : "Not connected"}
+                  {xCookiesSaved ? "Connected" : "Not connected"}
                 </span>
                 {nightly.desktopXConnectAvailable && (
                   <ConnectXButton

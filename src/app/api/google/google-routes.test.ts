@@ -16,6 +16,7 @@ const env = vi.hoisted(() => ({
   DOSSIER_GOOGLE_CLIENT_ID: "client" as string | undefined,
   DOSSIER_GOOGLE_CLIENT_SECRET: "secret",
   DOSSIER_DESKTOP: undefined as boolean | undefined,
+  DOSSIER_DESKTOP_GOOGLE_CLIENT_ID: "desktop-client",
 }));
 vi.mock("@/lib/env", () => ({ env }));
 // Nothing saved in Settings → Google: the client comes from the environment.
@@ -59,11 +60,28 @@ describe("GET /api/google/connect", () => {
 describe("GET /api/google/callback", () => {
   const back = (response: Response) => new URL(response.headers.get("location")!).searchParams.get("google");
 
+  it("pairs the desktop browser callback with its original client and rejects replay", async () => {
+    env.DOSSIER_DESKTOP = true;
+    const local = "http://127.0.0.1:34821";
+    const start = await connect(new NextRequest(local + "/api/google/connect?add=1"), undefined);
+    const consent = new URL(start.headers.get("location")!);
+    expect(consent.searchParams.get("client_id")).toBe("desktop-client");
+    expect(consent.searchParams.get("code_challenge_method")).toBe("S256");
+    vi.mocked(getSession).mockResolvedValue(null);
+    const url = local + "/api/google/callback?code=abc&state=" + consent.searchParams.get("state");
+    expect((await callback(new NextRequest(url))).status).toBe(200);
+    expect(exchangeCode).toHaveBeenCalledWith("abc", local + "/api/google/callback",
+      expect.objectContaining({ clientId: "desktop-client", verifier: expect.any(String) }));
+    expect(saveGoogleAccount).toHaveBeenCalledWith(expect.objectContaining({ desktopClientId: "desktop-client" }));
+    expect((await callback(new NextRequest(url))).status).toBe(400);
+    expect(exchangeCode).toHaveBeenCalledTimes(1);
+  });
+
   it("saves the account from a valid state and code", async () => {
     const state = await signState("/settings?section=google");
     const response = await callback(request(`/api/google/callback?state=${state}&code=abc`));
     expect(back(response)).toBe("connected");
-    expect(exchangeCode).toHaveBeenCalledWith("abc", `${origin}/api/google/callback`);
+    expect(exchangeCode).toHaveBeenCalledWith("abc", `${origin}/api/google/callback`, undefined);
     expect(saveGoogleAccount).toHaveBeenCalledWith({ email: "jane@gmail.com", refreshToken: "r", scopes: "openid email" });
   });
 

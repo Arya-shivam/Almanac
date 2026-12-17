@@ -136,6 +136,7 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with the passwor
 
 ## Documentation
 
+- [Configure built-in desktop sign-in for releases](docs/desktop-connections.md)
 - [Connect Gmail and Google Calendar](https://github.com/AienTech/dossier/wiki/Connecting-Gmail-and-Calendar)
 - [Back up and restore your data](https://github.com/AienTech/dossier/wiki/Backups-and-restore)
 - <a name="upgrading"></a>[Upgrade an installation](https://github.com/AienTech/dossier/wiki/Upgrading)

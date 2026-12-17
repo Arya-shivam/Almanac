@@ -113,7 +113,7 @@ export const saveGoogleClient = action(
       ...(secret === undefined ? {} : { googleClientSecretEnc: applySecretChange(GOOGLE_CLIENT_SECRET, current.googleClientSecretEnc, secret) }),
     });
     // Google's grant belongs to the client ID; a new secret for the same client keeps it.
-    if (before.id && before.id !== (await loadGoogleClientConfig()).id) await disconnectGoogle().catch(() => {});
+    if (before.id && before.id !== (await loadGoogleClientConfig()).id) await disconnectGoogle(undefined, { legacyOnly: true }).catch(() => {});
     revalidatePath("/settings");
     return clientView();
   },

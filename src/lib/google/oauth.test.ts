@@ -32,6 +32,16 @@ describe("the consent page", () => {
     expect(redirectUri("http://localhost:3000")).toBe("http://localhost:3000/api/google/callback");
   });
 
+  it("adds PKCE for desktop consent without incremental authorization", () => {
+    const url = new URL(authorizeUrl({
+      clientId: "desktop-id", redirect: "http://127.0.0.1:53121/api/google/callback",
+      state: "native.test", scopes: SCOPES.identity, challenge: "challenge", includeGrantedScopes: false,
+    }));
+    expect(url.searchParams.get("code_challenge")).toBe("challenge");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.has("include_granted_scopes")).toBe(false);
+  });
+
   it("tells which features were granted", () => {
     const granted = `openid ${SCOPES.send[0]} ${SCOPES.calendar.join(" ")}`;
     expect(hasScopes(granted, "send")).toBe(true);
