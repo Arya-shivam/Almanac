@@ -211,3 +211,86 @@ export async function sendColdEmail(
   ]);
   return { threadId: sent.threadId, attachedResume };
 }
+
+/**
+ * Sends a short follow-up bump in the exact same Gmail thread (`threadId` + `In-Reply-To`)
+ * for a previously sent `ColdEmail`, and advances `followUpAt` by 5 days.
+ */
+export async function sendColdEmailFollowUp(
+  coldEmailId: string,
+  customBody?: string,
+): Promise<{ threadId: string }> {
+  const record = await prisma.coldEmail.findUnique({
+    where: { id: coldEmailId },
+    include: {
+      emails: {
+        where: { direction: EmailDirection.OUTGOING },
+        orderBy: { sentAt: "desc" },
+        take: 1,
+        select: { messageId: true },
+      },
+    },
+  });
+  if (!record) throw new GoogleError("unavailable", "That cold email no longer exists.");
+  if (record.status !== ColdEmailStatus.SENT) {
+    throw new GoogleError("unavailable", "Only sent cold emails waiting on a reply can receive a follow-up.");
+  }
+
+  const account = await loadGoogleAccount(record.googleAccountId ?? undefined);
+  if (!account) throw new GoogleError("not-connected", "Connect a Gmail account in Settings → Google first.");
+
+  const profileName = (await loadProfileName()).trim();
+  const firstName = record.toName.trim().split(/\s+/)[0] || "";
+  const defaultBump = [
+    firstName ? `Hi ${firstName},` : "Hi,",
+    "",
+    `Just bumping this to the top of your inbox in case it got buried — still excited about what you're building${record.company ? ` at ${record.company}` : ""}.`,
+    "",
+    "Happy to share a quick demo or chat for 10 minutes whenever convenient.",
+    "",
+    profileName ? `Best,\n${profileName}` : "Best,",
+  ].join("\n");
+
+  const body = customBody?.trim() || defaultBump;
+  const to = record.toName.trim()
+    ? `${record.toName.trim().replace(/[<>"]/g, "")} <${record.toEmail.trim()}>`
+    : record.toEmail.trim();
+  const subject = replySubject(record.subject || `Following up${record.company ? ` — ${record.company}` : ""}`);
+  const inReplyTo = record.emails[0]?.messageId || undefined;
+  const now = new Date();
+
+  const sent = await sendMail(
+    { from: await sender(account.email), to, subject, body, inReplyTo },
+    { threadId: record.threadId ?? undefined, accountId: account.id },
+  );
+
+  await prisma.$transaction([
+    prisma.coldEmail.update({
+      where: { id: coldEmailId },
+      data: {
+        threadId: sent.threadId,
+        followUpAt: new Date(now.getTime() + 5 * 86_400_000),
+      },
+    }),
+    prisma.emailMessage.upsert({
+      where: { gmailId: sent.id },
+      create: {
+        gmailId: sent.id,
+        threadId: sent.threadId,
+        googleAccountId: account.id,
+        coldEmailId,
+        direction: EmailDirection.OUTGOING,
+        fromName: profileName,
+        fromAddress: account.email.toLowerCase(),
+        toAddress: to,
+        subject,
+        body,
+        sentAt: now,
+        handledAt: now,
+      },
+      update: {},
+    }),
+  ]);
+
+  return { threadId: sent.threadId };
+}

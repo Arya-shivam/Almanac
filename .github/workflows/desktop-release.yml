@@ -105,8 +105,17 @@ jobs:
 
             ### First-Launch Note
             - **Windows SmartScreen**: Click **More info → Run anyway** on first launch.
-            - **macOS Gatekeeper**: Right-click **Almanac.app → Open** (or allow in *System Settings → Privacy & Security*).
+            - **macOS Gatekeeper**: Open Almanac once, then go to *System Settings → Privacy & Security* and click **Open Anyway**. If macOS still says the app is damaged, run `xattr -cr /Applications/Almanac.app` in Terminal.
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: ${{ steps.signing.outputs.include_updater_json == 'true' }}
           args: ${{ matrix.args }} ${{ steps.signing.outputs.extra_args }}
+
+      # Ad-hoc signed (no Apple Developer ID): an unsealed bundle is what makes macOS say "damaged".
+      - name: Verify macOS bundle signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=$(ls -d src-tauri/target/*/release/bundle/macos/*.app | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier|Format'

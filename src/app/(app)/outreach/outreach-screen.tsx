@@ -31,6 +31,9 @@ import { checkInbox } from "@/lib/google/actions";
 import type { BookmarkHiringLead, LeadContactEntry } from "@/lib/outreach/bookmark-leads";
 import type { SyncRangeInput } from "@/lib/sync-range";
 
+import { sendColdEmailFollowUpAction } from "./founder-actions";
+import { FounderRadarPanel, type FounderDraftSeed } from "./founder-radar-panel";
+
 type ColdEmailView = {
   id: string;
   googleAccountId: string | null;
@@ -139,6 +142,7 @@ export function OutreachScreen({
   records,
   accounts,
   aiReady,
+  monidConfigured = false,
   prefill,
   overview,
 }: {
@@ -147,11 +151,13 @@ export function OutreachScreen({
   records: ColdEmailView[];
   accounts: { id: string; email: string; isPrimary: boolean }[];
   aiReady: boolean;
+  monidConfigured?: boolean;
   prefill: { toEmail: string; toName: string; company: string; role: string; context: string };
 }) {
   const router = useRouter();
   const [busy, startBusy] = useTransition();
   const [drafting, startDrafting] = useTransition();
+  const [section, setSection] = useState<"radar" | "bookmarks" | "tracker">("radar");
   const [syncRange, setSyncRange] = useState<SyncRangeInput>({ preset: "14d" });
   const [leadFilter, setLeadFilter] = useState<LeadFilter>("pending");
   const [leadQuery, setLeadQuery] = useState("");
@@ -169,6 +175,28 @@ export function OutreachScreen({
     setComposer(emptyComposer(defaultAccountId));
     setComposerOpen(true);
   };
+
+  const openFounderComposer = (seed: FounderDraftSeed) => {
+    setComposer({
+      googleAccountId: defaultAccountId,
+      toName: seed.toName,
+      toEmail: seed.toEmail,
+      company: seed.company,
+      role: seed.role,
+      context: seed.context.slice(0, 1900),
+      subject: seed.subject,
+      body: seed.body,
+      followUpDays: 4,
+      attachBaseResume: true,
+      markBookmarkDone: false,
+    });
+    setComposerOpen(true);
+  };
+
+  const sendFollowUp = (id: string) =>
+    startBusy(async () => {
+      if (toastResult(await sendColdEmailFollowUpAction({ id })).ok) router.refresh();
+    });
 
   const openLeadComposer = (lead: BookmarkHiringLead, chosenEmail?: string) => {
     const targetEmail = chosenEmail ?? lead.primaryEmail;
@@ -411,7 +439,38 @@ export function OutreachScreen({
       {overview}
 
       <PageContainer>
-        {/* ─── Hiring leads auto-extracted from X Bookmarks ─── */}
+        {/* ─── Top Workspace Switcher: Founder Radar (Backdoor) · X Hiring Leads · Tracker ─── */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3">
+          {(
+            [
+              { id: "radar", label: "Founder Radar · Backdoor" },
+              { id: "bookmarks", label: `X Hiring Leads (${leads.length})` },
+              { id: "tracker", label: `Outreach Tracker (${records.length})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSection(tab.id)}
+              className={cn(
+                "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                section === tab.id
+                  ? "border-ink bg-ink text-on-primary"
+                  : "border-line-field bg-card text-muted hover:border-line-strong hover:text-ink",
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* ─── 1. Backdoor-Style Founder Radar ─── */}
+        {section === "radar" && (
+          <FounderRadarPanel monidConfigured={monidConfigured} onOpenComposer={openFounderComposer} />
+        )}
+
+        {/* ─── 2. Hiring leads auto-extracted from X Bookmarks ─── */}
+        {section === "bookmarks" && (
         <section aria-label="Hiring leads with emails" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
             <div className="flex flex-col gap-1 pb-2">
@@ -604,8 +663,10 @@ export function OutreachScreen({
             </div>
           )}
         </section>
+        )}
 
-        {/* ─── Outreach tracker ─── */}
+        {/* ─── 3. Outreach tracker ─── */}
+        {section === "tracker" && (
         <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-field font-medium">Outreach tracker ({records.length})</h2>
@@ -649,6 +710,11 @@ export function OutreachScreen({
                             Send via Gmail
                           </Button>
                         )}
+                        {item.status === ColdEmailStatus.SENT && accounts.length > 0 && (
+                          <Button variant="secondary" size="sm" onClick={() => sendFollowUp(item.id)} disabled={busy}>
+                            Send follow-up in thread
+                          </Button>
+                        )}
                         {item.status !== ColdEmailStatus.ARCHIVED && (
                           <Button variant="secondary" size="sm" onClick={() => archive(item.id)} disabled={busy}>
                             Archive
@@ -687,6 +753,7 @@ export function OutreachScreen({
             </ul>
           )}
         </Card>
+        )}
       </PageContainer>
 
       {/* ─── In-App Direct Gmail Sender Modal ─── */}
