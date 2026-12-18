@@ -90,6 +90,7 @@ export function Dashboard({
   followUpDrafts = [],
   interviewPacks = [],
   weekendPicks = [],
+  dismissedNeedsYou = [],
   timeZone,
   calendar,
 }: {
@@ -110,14 +111,19 @@ export function Dashboard({
   interviewPacks?: InterviewPrepPack[];
   /** Commit-matched Tools & Repos picks for the weekend. */
   weekendPicks?: WeekendPick[];
+  /** Persisted dismissed keys for "Needs you today" rows. */
+  dismissedNeedsYou?: string[];
   /** The browser's zone, so the sync time reads in local time. */
   timeZone?: string;
   /** Streamed Google calendar rail. */
   calendar?: ReactNode;
 }) {
   const todos = briefing ? briefingTodos(briefing) : [];
+  const dismissedSet = new Set(dismissedNeedsYou);
+  const visibleAttentionCount = figures.attention.filter((item) => !dismissedSet.has(item.id)).length;
+  const visibleTodoCount = todos.filter((todo) => !dismissedSet.has(todo.key)).length;
   const waiting =
-    figures.attention.length + todos.length + staleJobTabs.length + followUpDrafts.length;
+    visibleAttentionCount + visibleTodoCount + staleJobTabs.length + followUpDrafts.length;
   const summary = [
     waiting === 0 ? "Nothing needs you right now" : plural(waiting, "thing needs you", "things need you"),
     ...(briefing ? [syncStamp(briefing.lastNightlyRunAt, timeZone)] : []),
@@ -168,7 +174,12 @@ export function Dashboard({
               {empty && todos.length === 0 ? (
                 <Welcome />
               ) : (
-                <NeedsYou items={figures.attention} todos={todos} quietDays={quietDays} />
+                <NeedsYou
+                  items={figures.attention}
+                  todos={todos}
+                  quietDays={quietDays}
+                  dismissedKeys={dismissedNeedsYou}
+                />
               )}
 
               <StaleJobTabsCard tabs={staleJobTabs} />
@@ -320,10 +331,12 @@ function NeedsYou({
   items,
   todos,
   quietDays,
+  dismissedKeys = [],
 }: {
   items: DashboardFigures["attention"];
   todos: Todo[];
   quietDays: number;
+  dismissedKeys?: string[];
 }) {
   const rows: NeedsYouRow[] = [
     ...todos.map((todo) => ({
@@ -343,6 +356,8 @@ function NeedsYou({
 
   // Interviews today or tomorrow go first, whatever they came from.
   rows.sort((a, b) => Number(b.soon) - Number(a.soon));
+  const dismissedSet = new Set(dismissedKeys);
+  const visibleCount = rows.filter((row) => !dismissedSet.has(row.key)).length;
 
   return (
     <section
@@ -354,16 +369,16 @@ function NeedsYou({
           <h2 id="attention-heading" className="text-title-3-semibold text-text-primary">
             Needs you today
           </h2>
-          {rows.length > 0 && <Counter>{rows.length}</Counter>}
+          {visibleCount > 0 && <Counter>{visibleCount}</Counter>}
         </div>
-        {rows.length > 0 && (
+        {visibleCount > 0 && (
           <span className="text-caption-1-medium text-text-tertiary tabular-nums">
-            {plural(rows.length, "thing", "things")}
+            {plural(visibleCount, "thing", "things")}
           </span>
         )}
       </div>
 
-      <NeedsYouList rows={rows} />
+      <NeedsYouList rows={rows} initialDismissedKeys={dismissedKeys} />
 
       <div className="pt-1">
         <QuietDays days={quietDays} />

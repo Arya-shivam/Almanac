@@ -344,8 +344,8 @@ export const sendDirectColdEmailAction = action(
       refreshAll();
       toast(
         attachedResume
-          ? `Sent via Gmail with ${attachedResume} attached.`
-          : "Email sent via Gmail. Replies will be tracked automatically.",
+          ? `Sent via Gmail with ${attachedResume} attached & added to Sent Pipeline.`
+          : "Email sent via Gmail, marked done, and added to Sent Pipeline.",
       );
       return { id: record.id, attachedResume };
     } catch (error) {

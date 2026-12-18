@@ -2,6 +2,7 @@ import "server-only";
 
 import dns from "node:dns/promises";
 
+import { loadDismissedKeys } from "@/lib/dismissed-cards";
 import { loadProfileJobKeywords } from "@/lib/job-search/profile-keywords-data";
 import { extractEmailsFromText } from "@/lib/outreach/bookmark-leads";
 import { prisma } from "@/lib/prisma";
@@ -591,7 +592,17 @@ async function fetchHnHiringLeads(): Promise<RawRadarLead[]> {
     })
     .catch(() => []);
 
-  return rows.map((s) => {
+  return rows
+    .filter((s) => {
+      // Filter out job-seeker comments (e.g. "Location: Costa Rica / Remote: Yes / Technologies: ...")
+      const name = s.company.trim();
+      if (/^(location|remote|willing to relocate|technologies|résumé|resume|email|seeking|looking for)\s*:/i.test(name)) {
+        return false;
+      }
+      if (/^remote:\s*(yes|no)/i.test(s.summary.trim())) return false;
+      return true;
+    })
+    .map((s) => {
     const storedEmails = Array.isArray(s.emails)
       ? s.emails
           .map((e) => (typeof (e as { email?: unknown })?.email === "string" ? String((e as { email: string }).email) : ""))
@@ -646,10 +657,11 @@ export async function scanFounderRadar(options?: {
   const query = options?.query?.trim().toLowerCase() ?? "";
   const limit = Math.min(80, Math.max(10, options?.limit ?? 40));
 
-  const [profile, kw, existingCold] = await Promise.all([
+  const [profile, kw, existingCold, dismissedRadar] = await Promise.all([
     loadProfile().catch(() => null),
     loadProfileJobKeywords().catch(() => ({ query: "", skills: [] as string[], city: "", country: "us" as const, source: "fallback" as const })),
     prisma.coldEmail.findMany({ select: { company: true, toEmail: true } }).catch(() => []),
+    loadDismissedKeys("founder_radar"),
   ]);
 
   const allSkills = [
@@ -717,7 +729,7 @@ export async function scanFounderRadar(options?: {
       }));
 
       const key = domain || raw.company.toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (!key) continue;
+      if (!key || dismissedRadar.has(key)) continue;
       const prev = deduped.get(key);
       if (prev && prev.matchScore >= score && prev.contacts.length >= contacts.length) continue;
 

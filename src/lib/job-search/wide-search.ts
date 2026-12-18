@@ -1,6 +1,8 @@
 import "server-only";
 
 import { BookmarkStatus } from "@/generated/prisma/enums";
+import { addDismissedKeys, loadDismissedKeys } from "@/lib/dismissed-cards";
+import { loadProfileJobKeywords } from "@/lib/job-search/profile-keywords-data";
 import { loadProfile } from "@/lib/profile-data";
 import { prisma } from "@/lib/prisma";
 
@@ -64,6 +66,7 @@ export type WideJobResult = {
   matchScore: number;
   matchedTerms: string[];
   alreadyInPipeline: boolean;
+  isNew?: boolean;
 };
 
 export type WideChannelStat = {
@@ -1030,27 +1033,31 @@ export function scoreWideJobRelevance(
     return { score: 0, matchedTerms: [], passedFilters: false };
   }
 
-  // 4. Profile skills bonus
+  // 4. Profile skills bonus (heavily weighted so roles matching your real Profile + Base Resume stack outrank generic matches)
   let skillBonus = 0;
-  for (const rawSkill of opts.profileSkills.slice(0, 15)) {
+  for (const rawSkill of opts.profileSkills.slice(0, 25)) {
     const skill = rawSkill.trim().toLowerCase();
     if (skill.length < 2) continue;
-    if (bodyLower.includes(skill)) {
-      skillBonus += 4;
-      if (matchedTerms.length < 6 && !matchedTerms.includes(rawSkill)) {
+    const hit =
+      skill.length <= 2
+        ? new RegExp(`(?:^|[^a-z0-9])${skill.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`, "i").test(bodyLower)
+        : bodyLower.includes(skill);
+    if (hit) {
+      skillBonus += 6;
+      if (matchedTerms.length < 6 && !matchedTerms.some((m) => m.toLowerCase() === skill)) {
         matchedTerms.push(rawSkill);
       }
     }
   }
 
-  // 5. Freshness boost
+  // 5. Freshness boost (dated fresh postings strongly outrank undated evergreen directory entries)
   const freshnessBonus =
-    ageDays === null ? 4 : ageDays <= 1 ? 14 : ageDays <= 3 ? 10 : ageDays <= 7 ? 7 : 3;
+    ageDays === null ? 0 : ageDays <= 1 ? 18 : ageDays <= 3 ? 13 : ageDays <= 7 ? 7 : 2;
 
   const queryRatio =
     queryTerms.length > 0 ? Math.min(1, (titleHits * 0.7 + bodyHits * 0.3) / Math.max(1, Math.min(queryTerms.length, 3))) : 0.5;
   const rawScore =
-    Math.round(35 + queryRatio * 35 + Math.min(16, skillBonus) + locationBonus + freshnessBonus);
+    Math.round(25 + queryRatio * 28 + Math.min(30, skillBonus) + locationBonus + freshnessBonus);
   const score = Math.max(1, Math.min(99, rawScore));
 
   return {
@@ -1085,15 +1092,23 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
       ? input.channels
       : WIDE_JOB_CHANNELS.map((c) => c.id);
 
-  const [profile, existingApps] = await Promise.all([
+  const [profile, kw, existingApps, dismissedUrls, seenUrls] = await Promise.all([
     loadProfile().catch(() => null),
+    loadProfileJobKeywords().catch(() => ({ query: "", skills: [] as string[], city: "", country: "us" as const, source: "fallback" as const })),
     prisma.application.findMany({
       where: { archivedAt: null, postingUrl: { not: "" } },
       select: { postingUrl: true },
     }),
+    loadDismissedKeys("jobs"),
+    loadDismissedKeys("jobs_seen"),
   ]);
 
-  const profileSkills = profile?.skills.map((s) => s.name).filter(Boolean) ?? [];
+  const profileSkills = [
+    ...new Set([
+      ...(profile?.skills.map((s) => s.name).filter(Boolean) ?? []),
+      ...kw.skills,
+    ]),
+  ];
   const appliedUrls = new Set(
     existingApps.map((a) => a.postingUrl.trim().toLowerCase().replace(/\/+$/, "")),
   );
@@ -1141,6 +1156,7 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
       if (existing && existing.matchScore >= score) continue;
 
       const normUrl = job.url.trim().toLowerCase().replace(/\/+$/, "");
+      if (dismissedUrls.has(normUrl)) continue;
       deduped.set(dedupeKey, {
         id: stableJobId(channel, job.url),
         channel,
@@ -1157,11 +1173,21 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
         matchScore: score,
         matchedTerms,
         alreadyInPipeline: appliedUrls.has(normUrl),
+        isNew: !seenUrls.has(normUrl) && !appliedUrls.has(normUrl),
       });
     }
   }
 
   const ranked = [...deduped.values()].sort((a, b) => {
+    // 1. Push already-applied roles below fresh opportunities
+    if (a.alreadyInPipeline !== b.alreadyInPipeline) return a.alreadyInPipeline ? 1 : -1;
+    // 2. Surface unseen jobs ahead of previously seen jobs so the list refreshes daily
+    if (Boolean(a.isNew) !== Boolean(b.isNew)) return a.isNew ? -1 : 1;
+    // 3. Keep dated postings ahead of undated evergreen directory rows
+    const aDated = a.postedAt !== null;
+    const bDated = b.postedAt !== null;
+    if (aDated !== bDated) return aDated ? -1 : 1;
+    // 4. Rank by Profile + Query match score, then newest postedAt
     if (b.matchScore !== a.matchScore) return b.matchScore - a.matchScore;
     const aTs = a.postedAt ? Date.parse(a.postedAt) : 0;
     const bTs = b.postedAt ? Date.parse(b.postedAt) : 0;
@@ -1187,6 +1213,15 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
     }
   }
   const finalResults = [...diverseTop, ...overflow].slice(0, limit);
+
+  // Record the top shown URLs as seen so tomorrow's search surfaces newly posted roles first
+  const newlyShownUrls = finalResults
+    .slice(0, 30)
+    .map((r) => r.url.trim().toLowerCase().replace(/\/+$/, ""))
+    .filter((u) => !seenUrls.has(u));
+  if (newlyShownUrls.length > 0) {
+    void addDismissedKeys("jobs_seen", newlyShownUrls).catch(() => {});
+  }
 
   const channelStats: WideChannelStat[] = settled.map(({ channel, ok }) => ({
     channel,

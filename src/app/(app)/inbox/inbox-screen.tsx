@@ -283,7 +283,7 @@ export function InboxScreen({
                       className={cn(
                         "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
                         active
-                          ? "border-ink bg-ink text-on-primary"
+                          ? "border-primary bg-primary text-on-primary"
                           : "border-line bg-card text-muted hover:bg-hover hover:text-ink",
                       )}
                     >
@@ -475,7 +475,7 @@ function EmailCard({
 
           {/* Needs reply badge */}
           {email.bucket === "waiting" && (
-            <span className="inline-flex items-center rounded-full border border-ink/20 bg-ink px-2 py-0.5 text-[11px] font-medium text-on-primary">
+            <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary px-2 py-0.5 text-[11px] font-medium text-on-primary">
               Needs reply
             </span>
           )}

@@ -5,6 +5,7 @@ import {
   RiArrowRightUpLine,
   RiBriefcase4Line,
   RiCheckLine,
+  RiCloseLine,
   RiGlobalLine,
   RiMapPinLine,
   RiSearchLine,
@@ -27,7 +28,7 @@ import type {
 } from "@/lib/job-search/wide-search";
 import { cx } from "@/utils/cx";
 
-import { runWideJobSearchAction, saveWideJobToPipelineAction } from "./wide-actions";
+import { dismissWideJobAction, runWideJobSearchAction, saveWideJobToPipelineAction } from "./wide-actions";
 
 const TIMEFRAME_OPTIONS: ReadonlyArray<{ value: WideTimeframe; label: string }> = [
   { value: "24h", label: "Past 24 hours" },
@@ -124,11 +125,12 @@ export function WideJobsScreen({
 }) {
   const [query, setQuery] = useState(defaultQuery || "Software Engineer");
   const [location, setLocation] = useState(defaultLocation || "Bengaluru");
-  const [timeframe, setTimeframe] = useState<WideTimeframe>("7d");
+  const [timeframe, setTimeframe] = useState<WideTimeframe>("3d");
   const [remoteFriendly, setRemoteFriendly] = useState(true);
   const [selectedChannel, setSelectedChannel] = useState<WideJobChannelId | "all">("all");
   const [data, setData] = useState<WideJobSearchResponse | null>(null);
   const [savedMap, setSavedMap] = useState<Record<string, string>>({});
+  const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
   const [searching, startSearching] = useTransition();
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -192,11 +194,17 @@ export function WideJobsScreen({
     }
   };
 
+  const dismissJob = async (job: WideJobResult) => {
+    setDismissedIds((prev) => ({ ...prev, [job.id]: true }));
+    toastResult(await dismissWideJobAction({ url: job.url }));
+  };
+
   const visibleResults = useMemo(() => {
     if (!data) return [];
-    if (selectedChannel === "all") return data.results;
-    return data.results.filter((r) => r.channel === selectedChannel);
-  }, [data, selectedChannel]);
+    const active = data.results.filter((r) => !dismissedIds[r.id]);
+    if (selectedChannel === "all") return active;
+    return active.filter((r) => r.channel === selectedChannel);
+  }, [data, selectedChannel, dismissedIds]);
 
   const activeChannels = useMemo(
     () => (data?.channelStats ?? []).filter((c) => c.count > 0),
@@ -433,6 +441,11 @@ export function WideJobsScreen({
                         <Chip variant="caption" color={scoreColor}>
                           {job.matchScore}% match
                         </Chip>
+                        {job.isNew && (
+                          <Chip variant="caption" color="lime">
+                            New
+                          </Chip>
+                        )}
                         <Chip variant="caption" color={CHANNEL_COLOR[job.channel]}>
                           {job.channelLabel}
                         </Chip>
@@ -442,10 +455,21 @@ export function WideJobsScreen({
                           </Chip>
                         )}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-caption-1-regular text-text-tertiary">
-                        <RiTimeLine className="size-3" aria-hidden />
-                        {formatAge(job.postedAt)}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 text-caption-1-regular text-text-tertiary">
+                          <RiTimeLine className="size-3" aria-hidden />
+                          {formatAge(job.postedAt)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void dismissJob(job)}
+                          aria-label={`Dismiss ${job.title} at ${job.company}`}
+                          title="Dismiss job"
+                          className="grid size-6 place-items-center rounded-md text-text-tertiary transition-colors hover:bg-background-secondary-default hover:text-text-primary"
+                        >
+                          <RiCloseLine className="size-4" aria-hidden />
+                        </button>
+                      </div>
                     </div>
 
                     <div>

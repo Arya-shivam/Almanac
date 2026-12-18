@@ -16,7 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ColdEmailStatus } from "@/generated/prisma/enums";
+import { BookmarkStatus, ColdEmailStatus } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import {
   createBulkColdEmailDraftsAction,
@@ -25,6 +25,7 @@ import {
   draftColdEmailAiAction,
   sendColdEmailAction,
   sendDirectColdEmailAction,
+  updateBookmarkStatusAction,
   updateColdEmailAction,
 } from "@/lib/daily-briefing/actions";
 import { checkInbox } from "@/lib/google/actions";
@@ -162,6 +163,16 @@ export function OutreachScreen({
   const [leadFilter, setLeadFilter] = useState<LeadFilter>("pending");
   const [leadQuery, setLeadQuery] = useState("");
   const [expandedLeads, setExpandedLeads] = useState<Record<string, boolean>>({});
+  const [dismissedLeadIds, setDismissedLeadIds] = useState<Record<string, boolean>>({});
+  const [sentCompanies, setSentCompanies] = useState<Set<string>>(
+    () =>
+      new Set(
+        records
+          .filter((r) => r.status === ColdEmailStatus.SENT || r.status === ColdEmailStatus.REPLIED)
+          .map((r) => r.company.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+  );
   const [showSourcePost, setShowSourcePost] = useState(true);
 
   const defaultAccountId = accounts.find((a) => a.isPrimary)?.id ?? accounts[0]?.id ?? "";
@@ -274,6 +285,9 @@ export function OutreachScreen({
         items,
       });
       if (toastResult(res).ok) {
+        if (composer.company.trim()) {
+          setSentCompanies((prev) => new Set([...prev, composer.company.trim().toLowerCase()]));
+        }
         setComposerOpen(false);
         router.refresh();
       }
@@ -327,6 +341,9 @@ export function OutreachScreen({
         ? await updateColdEmailAction({ id: composer.draftId, ...payload })
         : await createColdEmailAction({ ...payload, followUpDays: composer.followUpDays });
       if (toastResult(res).ok) {
+        if (composer.company.trim()) {
+          setSentCompanies((prev) => new Set([...prev, composer.company.trim().toLowerCase()]));
+        }
         setComposerOpen(false);
         router.refresh();
       }
@@ -349,6 +366,9 @@ export function OutreachScreen({
         ...(composer.sourceLead ? { bookmarkId: composer.sourceLead.bookmarkId, markBookmarkDone: composer.markBookmarkDone } : {}),
       });
       if (toastResult(res).ok) {
+        if (composer.company.trim()) {
+          setSentCompanies((prev) => new Set([...prev, composer.company.trim().toLowerCase()]));
+        }
         setComposerOpen(false);
         router.refresh();
       }
@@ -384,9 +404,18 @@ export function OutreachScreen({
     };
   }, [leads]);
 
+  const dismissBookmarkLead = (bookmarkId: string) =>
+    startBusy(async () => {
+      setDismissedLeadIds((prev) => ({ ...prev, [bookmarkId]: true }));
+      if (toastResult(await updateBookmarkStatusAction({ id: bookmarkId, status: BookmarkStatus.DONE })).ok) {
+        router.refresh();
+      }
+    });
+
   const visibleLeads = useMemo(() => {
     const q = leadQuery.trim().toLowerCase();
     return leads.filter((lead) => {
+      if (dismissedLeadIds[lead.bookmarkId]) return false;
       const isContacted = lead.outreach?.status === ColdEmailStatus.SENT || lead.outreach?.status === ColdEmailStatus.REPLIED;
       if (leadFilter === "pending" && isContacted) return false;
       if (leadFilter === "contacted" && !isContacted) return false;
@@ -401,7 +430,7 @@ export function OutreachScreen({
         lead.text.toLowerCase().includes(q)
       );
     });
-  }, [leads, leadFilter, leadQuery]);
+  }, [leads, leadFilter, leadQuery, dismissedLeadIds]);
 
   const canSendDirect = accounts.length > 0 && Boolean(composer.toEmail.trim() && composer.subject.trim() && composer.body.trim());
 
@@ -455,7 +484,7 @@ export function OutreachScreen({
               className={cn(
                 "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
                 section === tab.id
-                  ? "border-ink bg-ink text-on-primary"
+                  ? "border-primary bg-primary text-on-primary"
                   : "border-line-field bg-card text-muted hover:border-line-strong hover:text-ink",
               )}
             >
@@ -466,7 +495,11 @@ export function OutreachScreen({
 
         {/* ─── 1. Backdoor-Style Founder Radar ─── */}
         {section === "radar" && (
-          <FounderRadarPanel monidConfigured={monidConfigured} onOpenComposer={openFounderComposer} />
+          <FounderRadarPanel
+            monidConfigured={monidConfigured}
+            sentCompanies={sentCompanies}
+            onOpenComposer={openFounderComposer}
+          />
         )}
 
         {/* ─── 2. Hiring leads auto-extracted from X Bookmarks ─── */}
@@ -554,13 +587,24 @@ export function OutreachScreen({
                             </>
                           )}
                         </div>
-                        {lead.outreach && (
-                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE[lead.outreach.status]}`}>
-                            {lead.outreach.status === ColdEmailStatus.SENT && lead.outreach.sentAt
-                              ? `Sent · ${relativeDate(lead.outreach.sentAt)}`
-                              : lead.outreach.status}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {lead.outreach && (
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE[lead.outreach.status]}`}>
+                              {lead.outreach.status === ColdEmailStatus.SENT && lead.outreach.sentAt
+                                ? `Sent · Done (${relativeDate(lead.outreach.sentAt)})`
+                                : lead.outreach.status}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => dismissBookmarkLead(lead.bookmarkId)}
+                            aria-label={`Dismiss ${lead.company || lead.headline}`}
+                            title="Dismiss lead"
+                            className="grid size-6 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink"
+                          >
+                            <X size={13} aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Extracted emails + inferred Company & Role metadata chips */}

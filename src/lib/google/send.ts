@@ -1,6 +1,6 @@
 import "server-only";
 
-import { ApplicationStatus, ColdEmailStatus, DocumentKind, EmailDirection } from "@/generated/prisma/enums";
+import { ApplicationOrigin, ApplicationStatus, ColdEmailStatus, DocumentKind, EmailDirection, FunnelStage } from "@/generated/prisma/enums";
 import { unitsSchema } from "@/lib/application-data";
 import { emailAddresses, emailParts } from "@/lib/application-email";
 import { resolveBaseResumePdf } from "@/lib/base-resume-pdf";
@@ -179,6 +179,56 @@ export async function sendColdEmail(
   );
   const defaultFollowUp = record.followUpAt ?? new Date(now.getTime() + 4 * 86_400_000);
 
+  // Automatically record sent cold outreach in the Sent Pipeline (/applications) if not already tracked
+  const companyLabel =
+    record.company.trim() ||
+    record.toEmail.trim().split("@")[1]?.replace(/\.[a-z]{2,}$/i, "") ||
+    record.toEmail.trim();
+  const roleLabel = record.role.trim() || "Engineering Role";
+  const existingApp = await prisma.application.findFirst({
+    where: {
+      archivedAt: null,
+      OR: [
+        { emailThreadId: sent.threadId },
+        {
+          company: { equals: companyLabel, mode: "insensitive" },
+          role: { equals: roleLabel, mode: "insensitive" },
+        },
+      ],
+    },
+    select: { id: true, status: true },
+  });
+
+  let applicationId = existingApp?.id ?? null;
+  if (!existingApp) {
+    const createdApp = await prisma.application.create({
+      data: {
+        origin: ApplicationOrigin.MANUAL,
+        awaitingReview: false,
+        status: ApplicationStatus.SENT,
+        furthestStage: FunnelStage.SENT,
+        sentAt: now,
+        emailThreadId: sent.threadId,
+        company: companyLabel.slice(0, 200),
+        role: roleLabel.slice(0, 200),
+        title: `${roleLabel} — ${companyLabel}`.slice(0, 300),
+        postingText: `Cold outreach sent via Gmail to ${to}\nSubject: ${record.subject.trim()}\n\n${record.body.trim()}`.slice(0, 20_000),
+      },
+      select: { id: true },
+    });
+    applicationId = createdApp.id;
+  } else if (existingApp.status === ApplicationStatus.DRAFT) {
+    await prisma.application.update({
+      where: { id: existingApp.id },
+      data: {
+        status: ApplicationStatus.SENT,
+        furthestStage: FunnelStage.SENT,
+        sentAt: now,
+        emailThreadId: sent.threadId,
+      },
+    });
+  }
+
   await prisma.$transaction([
     prisma.coldEmail.update({
       where: { id: coldEmailId },
@@ -197,6 +247,7 @@ export async function sendColdEmail(
         threadId: sent.threadId,
         googleAccountId: account.id,
         coldEmailId,
+        applicationId,
         direction: EmailDirection.OUTGOING,
         fromName: profileName,
         fromAddress: account.email.toLowerCase(),

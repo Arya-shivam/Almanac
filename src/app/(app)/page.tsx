@@ -9,6 +9,7 @@ import { loadWeekendArsenalPicks } from "@/lib/automation/tools-arsenal";
 import { loadChromeTabsSnapshot } from "@/lib/chrome/open-tabs";
 import { loadMorningBriefing } from "@/lib/daily-briefing/data";
 import { loadDashboard } from "@/lib/dashboard-data";
+import { loadDismissedKeys } from "@/lib/dismissed-cards";
 import { waitingByApplication } from "@/lib/google/inbox-data";
 import { dayPeriod, hourIn } from "@/lib/greeting";
 import { loadProfileName } from "@/lib/profile-data";
@@ -33,7 +34,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   ]);
   const now = new Date();
   const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name, briefing, chromeTabs, followUpDrafts, interviewPacks, weekendPicks] =
+  const [figures, name, briefing, chromeTabs, followUpDrafts, interviewPacks, weekendPicks, dismissedNeedsYou, dismissedPrepPacks] =
     await Promise.all([
       loadDashboard({
         period: settings.dashboardPeriod,
@@ -47,7 +48,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       loadFollowUpDrafts().catch(() => []),
       loadAllInterviewPrepPacks().catch(() => []),
       loadWeekendArsenalPicks(3).catch(() => []),
+      loadDismissedKeys("needs_you"),
+      loadDismissedKeys("prep_packs"),
     ]);
+
+  const visibleInterviewPacks = interviewPacks.filter((p) => !dismissedPrepPacks.has(p.applicationId));
 
   return (
     <Dashboard
@@ -59,8 +64,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       briefing={briefing}
       staleJobTabs={chromeTabs?.staleJobTabs ?? []}
       followUpDrafts={followUpDrafts}
-      interviewPacks={interviewPacks}
+      interviewPacks={visibleInterviewPacks}
       weekendPicks={weekendPicks}
+      dismissedNeedsYou={[...dismissedNeedsYou]}
       timeZone={timeZone}
       calendar={
         <Suspense fallback={<CalendarSkeleton />}>

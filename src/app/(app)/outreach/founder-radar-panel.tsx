@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserSearch,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -20,6 +21,7 @@ import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
+import { dismissCardAction } from "@/lib/dismiss-actions";
 import type {
   DiscoveredContact,
   EmailConfidence,
@@ -124,9 +126,11 @@ function buildBackdoorSeed(lead: FounderRadarLead, contact?: DiscoveredContact, 
 
 export function FounderRadarPanel({
   monidConfigured,
+  sentCompanies,
   onOpenComposer,
 }: {
   monidConfigured: boolean;
+  sentCompanies?: ReadonlySet<string>;
   onOpenComposer: (seed: FounderDraftSeed) => void;
 }) {
   const [leads, setLeads] = useState<FounderRadarLead[]>([]);
@@ -137,6 +141,7 @@ export function FounderRadarPanel({
   const [scanning, startScan] = useTransition();
 
   const [enriched, setEnriched] = useState<Record<string, EnrichmentState>>({});
+  const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
   const [pendingQuote, setPendingQuote] = useState<{ leadId: string; quote: MonidFounderQuote } | null>(null);
 
@@ -156,10 +161,17 @@ export function FounderRadarPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const dismissLead = async (lead: FounderRadarLead) => {
+    setDismissedIds((prev) => ({ ...prev, [lead.id]: true }));
+    const key = lead.domain || lead.company.toLowerCase().replace(/[^a-z0-9]/g, "");
+    toastResult(await dismissCardAction({ scope: "founder_radar", key }));
+  };
+
   const visibleLeads = useMemo(() => {
-    if (activeSource === "all") return leads;
-    return leads.filter((l) => l.source === activeSource);
-  }, [leads, activeSource]);
+    const active = leads.filter((l) => !dismissedIds[l.id]);
+    if (activeSource === "all") return active;
+    return active.filter((l) => l.source === activeSource);
+  }, [leads, activeSource, dismissedIds]);
 
   const mergeEnrichment = (leadId: string, patch: Partial<EnrichmentState>) => {
     setEnriched((prev) => {
@@ -364,6 +376,9 @@ export function FounderRadarPanel({
             const founderTitle = extra?.founderTitle || lead.founderTitle;
             const isBusy = busyLeadId === lead.id;
             const quoteForThis = pendingQuote?.leadId === lead.id ? pendingQuote.quote : null;
+            const isSentDone =
+              lead.alreadyContacted ||
+              Boolean(sentCompanies?.has(lead.company.trim().toLowerCase()));
 
             return (
               <article
@@ -388,10 +403,10 @@ export function FounderRadarPanel({
                       >
                         {lead.matchScore}% fit
                       </span>
-                      {lead.alreadyContacted && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-selected px-2 py-0.5 text-[11px] font-medium text-ink">
+                      {isSentDone && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                           <CheckCircle2 size={11} aria-hidden="true" />
-                          Contacted
+                          Sent · Done
                         </span>
                       )}
                     </div>
@@ -416,6 +431,15 @@ export function FounderRadarPanel({
                       >
                         Source <ArrowUpRight size={11} aria-hidden="true" />
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => void dismissLead(lead)}
+                        aria-label={`Dismiss ${lead.company}`}
+                        title="Dismiss startup"
+                        className="grid size-6 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
 

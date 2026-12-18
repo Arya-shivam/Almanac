@@ -12,7 +12,7 @@ import {
 } from "@remixicon/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 
 import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/automation/actions";
 import type { FollowUpDraft, InterviewPrepPack } from "@/lib/automation/career-autopilot";
 import type { WeekendPick } from "@/lib/automation/tools-arsenal";
+import { dismissCardAction } from "@/lib/dismiss-actions";
 
 /** Compact Today queue cards for Auto-Drafted Follow-Ups & Interview Prep Packs. */
 export function FollowUpDraftsCard({ drafts }: { drafts: FollowUpDraft[] }) {
@@ -137,22 +138,29 @@ export function FollowUpDraftsCard({ drafts }: { drafts: FollowUpDraft[] }) {
 
 /** Compact Today callout when auto-generated Interview Prep Packs are ready for Screening/Interview roles. */
 export function InterviewPrepAlertsCard({ packs }: { packs: InterviewPrepPack[] }) {
-  if (packs.length === 0) return null;
+  const [dismissed, setDismissed] = useState<Record<string, boolean>>({});
+  const activePacks = packs.filter((p) => !dismissed[p.applicationId]);
+  if (activePacks.length === 0) return null;
+
+  const dismissPack = async (applicationId: string) => {
+    setDismissed((prev) => ({ ...prev, [applicationId]: true }));
+    toastResult(await dismissCardAction({ scope: "prep_packs", key: applicationId }));
+  };
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 px-1">
         <RiSparkling2Line className="size-4 text-text-secondary" aria-hidden />
         <span className="text-body-2-semibold text-text-primary">
-          Interview prep packs ready ({packs.length})
+          Interview prep packs ready ({activePacks.length})
         </span>
       </div>
       <ul className="flex flex-col gap-2">
-        {packs.slice(0, 3).map((pack) => (
-          <li key={pack.applicationId}>
+        {activePacks.slice(0, 3).map((pack) => (
+          <li key={pack.applicationId} className="flex items-stretch gap-1.5">
             <Link
               href={`/applications/${pack.applicationId}`}
-              className="ai-gemini-border flex items-center justify-between gap-3 rounded-xl px-4 py-3 hover:brightness-[0.99] dark:hover:brightness-110"
+              className="ai-gemini-border flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl px-4 py-3 hover:brightness-[0.99] dark:hover:brightness-110"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -169,6 +177,15 @@ export function InterviewPrepAlertsCard({ packs }: { packs: InterviewPrepPack[] 
               </div>
               <span className="shrink-0 text-body-2-medium text-text-accent">Open prep →</span>
             </Link>
+            <button
+              type="button"
+              onClick={() => void dismissPack(pack.applicationId)}
+              aria-label={`Dismiss ${pack.company} interview prep alert`}
+              title="Dismiss"
+              className="grid w-8 shrink-0 place-items-center rounded-xl border border-border-button-default bg-background-primary-default text-text-tertiary transition-colors hover:border-border-button-hover hover:bg-background-primary-hover hover:text-text-primary"
+            >
+              <RiCloseLine className="size-4" aria-hidden />
+            </button>
           </li>
         ))}
       </ul>

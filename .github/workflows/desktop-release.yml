@@ -106,7 +106,7 @@ jobs:
             ### First-Launch Note
             - **Windows SmartScreen**: Click **More info → Run anyway** on first launch.
             - **macOS Gatekeeper**: Open Almanac once, then go to *System Settings → Privacy & Security* and click **Open Anyway**. If macOS still says the app is damaged, run `xattr -cr /Applications/Almanac.app` in Terminal.
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           includeUpdaterJson: ${{ steps.signing.outputs.include_updater_json == 'true' }}
           args: ${{ matrix.args }} ${{ steps.signing.outputs.extra_args }}
@@ -119,3 +119,15 @@ jobs:
           app=$(ls -d src-tauri/target/*/release/bundle/macos/*.app | head -1)
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier|Format'
+
+  publish-release:
+    name: Publish unified release (all platforms ready)
+    needs: build-desktop
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish draft release on Arya-shivam/almanac-releases
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          gh release edit "${{ github.ref_name }}" -R Arya-shivam/almanac-releases --draft=false --latest

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { ApplicationOrigin, ApplicationStatus } from "@/generated/prisma/enums";
 import { action } from "@/lib/action";
+import { addDismissedKeys } from "@/lib/dismissed-cards";
 import {
   runWideJobSearch,
   WIDE_JOB_CHANNELS,
@@ -71,5 +72,15 @@ export const saveWideJobToPipelineAction = action(
     revalidatePath("/jobs");
     toast(`Added ${title} at ${company} to Jobs Pipeline.`);
     return { applicationId: created.id, created: true };
+  },
+);
+
+export const dismissWideJobAction = action(
+  z.object({ url: z.string().trim().min(1).max(1000) }),
+  async ({ url }, { toast }) => {
+    const normUrl = url.trim().toLowerCase().replace(/\/+$/, "");
+    await addDismissedKeys("jobs", [normUrl]);
+    toast("Job hidden from future searches.");
+    return { dismissed: true };
   },
 );
