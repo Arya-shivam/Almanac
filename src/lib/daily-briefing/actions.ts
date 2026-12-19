@@ -17,6 +17,7 @@ import { GoogleError } from "@/lib/google/errors";
 import { sendColdEmail } from "@/lib/google/send";
 import { normalizeDomain } from "@/lib/learning/chrome-history";
 import { syncLearningHistory } from "@/lib/learning/sync";
+import { COLD_EMAIL_FORMAT_SYSTEM_PROMPT, outreachLinksForPrompt } from "@/lib/outreach/email-format";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { applySecretChange, GITHUB_CLIENT_SECRET, secretState, X_COOKIE_AUTH_TOKEN, X_COOKIE_CT0 } from "@/lib/secrets";
@@ -381,9 +382,9 @@ export const draftColdEmailAiAction = action(
       throw new ActionError("Configure an AI provider in Settings → AI provider first.");
     }
     const [provider, profile] = await Promise.all([getAiProvider(), loadProfile()]);
+    const linksBlock = outreachLinksForPrompt(profile);
     const answer = await provider.complete({
-      system:
-        "You write short, high-signal, human-sounding cold emails for a software engineer reaching out to founders/recruiters/engineers. Use ONLY real facts from the candidate's profile. Keep it under 120 words, zero fluff, clear ask.",
+      system: COLD_EMAIL_FORMAT_SYSTEM_PROMPT,
       messages: [
         {
           role: "user",
@@ -391,8 +392,9 @@ export const draftColdEmailAiAction = action(
             `Recipient: ${toName || "Hiring team"}`,
             company && `Company: ${company}`,
             role && `Target role: ${role}`,
-            context && `Extra context: ${context}`,
+            context && `Job / Lead context (check for any details requested):\n${context}`,
             `Candidate profile:\n${profileForPrompt(profile)}`,
+            linksBlock && `Candidate verified links (use only these URLs, never invent others):\n${linksBlock}`,
           ]
             .filter(Boolean)
             .join("\n\n"),

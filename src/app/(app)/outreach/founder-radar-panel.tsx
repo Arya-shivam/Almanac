@@ -87,25 +87,30 @@ function buildBackdoorSeed(lead: FounderRadarLead, contact?: DiscoveredContact, 
   const toName = contact?.name || founderOverride || lead.founderName || "";
   const firstName = toName.trim().split(/\s+/)[0] || "";
   const greeting = firstName ? `Hi ${firstName},` : `Hi ${lead.company} team,`;
-  const proofLine = lead.proofOfWork
-    ? `Recently I ${lead.proofOfWork.charAt(0).toLowerCase()}${lead.proofOfWork.slice(1)}.`
-    : "I've been building production full-stack & AI systems and would love to contribute.";
+  const proofBullet = lead.proofOfWork
+    ? `- ${lead.proofOfWork}`
+    : "- Building production full-stack & AI systems that line up with what you're shipping.";
   const subject = lead.stage.startsWith("YC")
-    ? `${lead.company} (${lead.stage}) — engineer interested in joining`
-    : `Quick note on ${lead.company}`;
+    ? `Application: Founding / Software Engineer (${lead.stage}) – ${lead.company}`
+    : `Application: Founding / Software Engineer – ${lead.company}`;
+  const stackLine =
+    lead.matchedSkills.length > 0 ? `Stack overlap: ${lead.matchedSkills.join(", ")}.` : "";
   const body = [
     greeting,
     "",
-    `Saw ${lead.hook.replace(/\.$/, "")}.`,
+    `TL;DR: Saw ${lead.hook.replace(/\.$/, "")}. I build production software and AI systems that line up closely with what ${lead.company} is working on.`,
     "",
-    proofLine,
+    "What I'm building now",
+    proofBullet,
+    ...(stackLine ? ["", stackLine] : []),
     "",
-    "Would love to send a quick 2-minute walkthrough of relevant work or chat for 10 minutes if you're adding engineers. Attached my resume for context.",
+    "Resume attached. Happy to jump on a quick call whenever convenient.",
   ].join("\n");
 
   const context = [
     `Trigger / Hook: ${lead.hook}`,
     lead.oneLiner ? `About ${lead.company}: ${lead.oneLiner}` : "",
+    lead.matchedSkills.length > 0 ? `Matched stack: ${lead.matchedSkills.join(", ")}` : "",
     lead.proofOfWork ? `Best matching proof-of-work from profile: ${lead.proofOfWork}` : "",
     contact?.linkedinUrl ? `Founder LinkedIn: ${contact.linkedinUrl}` : "",
     lead.sourceUrl ? `Source: ${lead.sourceUrl}` : "",

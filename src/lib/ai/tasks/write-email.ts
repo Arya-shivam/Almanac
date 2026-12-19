@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Tone } from "@/generated/prisma/enums";
 import type { Extracted, Match, Unit } from "@/lib/application-data";
 import { emailUnits, isEmailAddress } from "@/lib/application-email";
+import { outreachLinksForPrompt } from "@/lib/outreach/email-format";
 import type { ProfileData } from "@/lib/profile";
 import { TONES } from "@/lib/tones";
 
@@ -35,13 +36,20 @@ const answerSchema = z.object({
   signOff: z.string(),
 });
 
-const INSTRUCTIONS = `You write the email a candidate sends their job application with, as JSON. The resume and the cover letter are attached to it, so the email doesn't repeat them: it's a short, friendly note that gets them opened.
+const INSTRUCTIONS = `You write the application/outreach email a candidate sends with their resume attached, as JSON. Make it scannable, concrete, and proof-of-work first.
 
 - contactName and contactEmail: the person and the email address the posting says to send applications to, exactly as the posting writes them. Use null for anything the posting doesn't give; never guess an address.
-- subject: a clear subject line with the role and the candidate's name, e.g. "Application: Senior Product Designer, Jane Doe". If the posting asks for a reference number or a particular subject line, use that.
-- greeting: the salutation, usual for an email in its language, with its punctuation: the contact person by name when the posting names one, else the hiring team, e.g. "Dear Ledgerly team,".
-- paragraphs: two or three short paragraphs, about 80–150 words together: the role the candidate is applying for, the one or two things that make them a strong fit for it (not a summary of the resume or the letter), that the resume and cover letter are attached, and that they'd be glad to talk. No greeting, sign-off or name in them: those are separate.
-- signOff: the closing line before the name, matching the tone, with its punctuation (e.g. "Warm regards,").
+- subject: clear subject line with the role, optional experience/location if relevant, and the candidate's name, e.g. "Application: AI Engineer (2–5 yrs), Hyderabad – Jane Doe". If the posting asks for a reference number or a particular subject line, use that.
+- greeting: the salutation with its punctuation: the contact person by name when the posting names one, else the hiring team, e.g. "Hi John," or "Hi Ledgerly team,".
+- paragraphs: an ordered array of plain-text blocks (no markdown bold ** or # headings) following this exact structure:
+  1. "TL;DR: <1–2 crisp sentences covering the candidate's role/archetype, experience, location/availability if known, and what they build in production that lines up closely with this role.>"
+  2. "What I'm building now\\n- <Current flagship project>< (verified URL if provided)>: <1–2 crisp sentences on what it does, technical proof, and stack.>"
+  3. "Before that\\n- <Recent role> at <Company> (<Dates>): <concrete shipped work relevant to the role.>\\n- <Notable project or earlier experience>< (verified URL if provided)>: <1 crisp line.>"
+  4. "Stack overlap with the JD: <comma-separated list of real overlapping skills from the candidate's profile>"
+  5. Optional "Details requested:\\n<Label>: <Real answer>" ONLY if the posting explicitly asks for specific logistics (e.g. notice period, office days, location, face-to-face interview) and the answer is in the candidate's profile/facts. Omit completely if none were requested.
+  6. "Resume attached. Happy to jump on a quick call whenever convenient."
+  No greeting, sign-off or name inside paragraphs: those are separate.
+- signOff: the closing line before the name, matching the tone, with its punctuation (e.g. "Thanks," or "Warm regards,").
 - The candidate's name is added after the sign-off; don't write it.`;
 
 export type EmailInput = {
@@ -80,6 +88,7 @@ export const writeEmail: Task<EmailInput, Unit[]> = async (provider, { profile, 
         role: "user",
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
+          outreachLinksForPrompt(profile) && `Candidate verified links (only cite URLs listed here):\n${outreachLinksForPrompt(profile)}`,
           `The job:\n${jobForPrompt(extracted, match)}`,
           letter.length > 0 && `The cover letter it goes with:\n${letter.join("\n\n")}`,
           applicationFacts(facts),
