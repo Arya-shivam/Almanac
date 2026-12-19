@@ -5,8 +5,7 @@ name: Release
 # with the tag's message as its notes.
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write

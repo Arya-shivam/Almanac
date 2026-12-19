@@ -5,18 +5,6 @@ name: Pages
 # Settings → Pages → Source must be "GitHub Actions".
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "site/**"
-      - ".github/images/**"
-      - "src/app/icon.svg"
-      - "src/app/favicon.ico"
-      - "src/app/apple-icon.png"
-      - "src/fonts/newsreader/**"
-      - "src/fonts/geist/**"
-      - "src/fonts/jetbrains-mono/**"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:

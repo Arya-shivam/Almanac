@@ -19,7 +19,8 @@
     "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml",
     "desktop:smoke": "cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture",
     "desktop:dev": "cargo run --manifest-path src-tauri/Cargo.toml",
-    "desktop:build": "node scripts/build-desktop.mjs"
+    "desktop:build": "node scripts/build-desktop.mjs",
+    "desktop:release:win": "node scripts/release-windows-local.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
