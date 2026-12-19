@@ -19,6 +19,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 const RELEASES_REPO = "Arya-shivam/almanac-releases";
 const skipNext = process.argv.includes("--skip-next");
+const nsisOnly = process.argv.includes("--nsis-only");
 
 function run(cmd, args, env) {
   console.log(`\n[release:win] > ${cmd} ${args.join(" ")}`);
@@ -86,7 +87,7 @@ if (!skipNext) {
 }
 
 run("node", ["scripts/prepare-desktop-sidecar.mjs"], env);
-run("node", ["scripts/build-desktop.mjs"], env);
+run("node", ["scripts/build-desktop.mjs", ...(nsisOnly ? ["--bundles", "nsis"] : [])], env);
 
 // Locate built installers + signatures
 const bundleRoot = path.join(repoRoot, "src-tauri", "target", "release", "bundle");

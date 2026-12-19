@@ -132,10 +132,12 @@ function buildBackdoorSeed(lead: FounderRadarLead, contact?: DiscoveredContact, 
 export function FounderRadarPanel({
   monidConfigured,
   sentCompanies,
+  sentEmails,
   onOpenComposer,
 }: {
   monidConfigured: boolean;
   sentCompanies?: ReadonlySet<string>;
+  sentEmails?: ReadonlySet<string>;
   onOpenComposer: (seed: FounderDraftSeed) => void;
 }) {
   const [leads, setLeads] = useState<FounderRadarLead[]>([]);
@@ -383,12 +385,18 @@ export function FounderRadarPanel({
             const quoteForThis = pendingQuote?.leadId === lead.id ? pendingQuote.quote : null;
             const isSentDone =
               lead.alreadyContacted ||
-              Boolean(sentCompanies?.has(lead.company.trim().toLowerCase()));
+              Boolean(sentCompanies?.has(lead.company.trim().toLowerCase())) ||
+              allContacts.some((c) => Boolean(sentEmails?.has(c.email.trim().toLowerCase())));
 
             return (
               <article
                 key={lead.id}
-                className="flex flex-col justify-between gap-3 rounded-card border border-line-card bg-card p-4 transition-colors hover:border-line-strong"
+                className={cn(
+                  "flex flex-col justify-between gap-3 rounded-card border p-4 transition-colors",
+                  isSentDone
+                    ? "border-emerald-500/40 bg-emerald-500/[0.06] hover:border-emerald-500/55 dark:bg-emerald-500/[0.08]"
+                    : "border-line-card bg-card hover:border-line-strong",
+                )}
               >
                 <div className="flex flex-col gap-2.5">
                   {/* Top metadata */}
@@ -589,15 +597,27 @@ export function FounderRadarPanel({
                       </Button>
                     )}
                   </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => onOpenComposer(buildBackdoorSeed(lead, allContacts[0], founderName))}
-                  >
-                    <Sparkles size={12} className="mr-1.5" aria-hidden="true" />
-                    Draft email
-                  </Button>
+                  {isSentDone ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenComposer(buildBackdoorSeed(lead, allContacts[0], founderName))}
+                      title="Email sent. Click to send a follow-up."
+                      className="inline-flex items-center gap-1.5 rounded-control border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300"
+                    >
+                      <CheckCircle2 size={13} aria-hidden="true" />
+                      Email sent
+                    </button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onOpenComposer(buildBackdoorSeed(lead, allContacts[0], founderName))}
+                    >
+                      <Sparkles size={12} className="mr-1.5" aria-hidden="true" />
+                      Draft email
+                    </Button>
+                  )}
                 </div>
               </article>
             );

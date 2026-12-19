@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Building2, Briefcase, Mail, Paperclip, PenLine, RefreshCw, Send, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, Building2, Briefcase, CheckCircle2, Mail, Paperclip, PenLine, RefreshCw, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
@@ -173,6 +173,16 @@ export function OutreachScreen({
           .filter(Boolean),
       ),
   );
+  const [sentEmails, setSentEmails] = useState<Set<string>>(
+    () =>
+      new Set(
+        records
+          .filter((r) => r.status === ColdEmailStatus.SENT || r.status === ColdEmailStatus.REPLIED)
+          .map((r) => r.toEmail.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+  );
+  const [sentBookmarkIds, setSentBookmarkIds] = useState<Set<string>>(() => new Set());
   const [showSourcePost, setShowSourcePost] = useState(true);
 
   const defaultAccountId = accounts.find((a) => a.isPrimary)?.id ?? accounts[0]?.id ?? "";
@@ -346,9 +356,6 @@ export function OutreachScreen({
         ? await updateColdEmailAction({ id: composer.draftId, ...payload })
         : await createColdEmailAction({ ...payload, followUpDays: composer.followUpDays });
       if (toastResult(res).ok) {
-        if (composer.company.trim()) {
-          setSentCompanies((prev) => new Set([...prev, composer.company.trim().toLowerCase()]));
-        }
         setComposerOpen(false);
         router.refresh();
       } else if (!res.ok) {
@@ -381,6 +388,12 @@ export function OutreachScreen({
       if (toastResult(res).ok) {
         if (composer.company.trim()) {
           setSentCompanies((prev) => new Set([...prev, composer.company.trim().toLowerCase()]));
+        }
+        if (composer.toEmail.trim()) {
+          setSentEmails((prev) => new Set([...prev, composer.toEmail.trim().toLowerCase()]));
+        }
+        if (composer.sourceLead?.bookmarkId) {
+          setSentBookmarkIds((prev) => new Set([...prev, composer.sourceLead!.bookmarkId]));
         }
         setComposerOpen(false);
         router.refresh();
@@ -518,6 +531,7 @@ export function OutreachScreen({
           <FounderRadarPanel
             monidConfigured={monidConfigured}
             sentCompanies={sentCompanies}
+            sentEmails={sentEmails}
             onOpenComposer={openFounderComposer}
           />
         )}
@@ -586,10 +600,20 @@ export function OutreachScreen({
               {visibleLeads.map((lead) => {
                 const isExpanded = Boolean(expandedLeads[lead.bookmarkId]);
                 const isLong = lead.text.trim().length > 160;
+                const isLeadSent =
+                  lead.outreach?.status === ColdEmailStatus.SENT ||
+                  lead.outreach?.status === ColdEmailStatus.REPLIED ||
+                  sentBookmarkIds.has(lead.bookmarkId) ||
+                  lead.emails.some((addr) => sentEmails.has(addr.trim().toLowerCase()));
                 return (
                   <article
                     key={lead.bookmarkId}
-                    className="flex flex-col justify-between gap-3 rounded-card border border-line-card bg-card p-5 transition-colors hover:border-line-strong"
+                    className={cn(
+                      "flex flex-col justify-between gap-3 rounded-card border p-5 transition-colors",
+                      isLeadSent
+                        ? "border-emerald-500/40 bg-emerald-500/[0.06] hover:border-emerald-500/55 dark:bg-emerald-500/[0.08]"
+                        : "border-line-card bg-card hover:border-line-strong",
+                    )}
                   >
                     <div className="flex flex-col gap-2.5">
                       {/* Metadata header: author + relative date + outreach badge */}
@@ -715,10 +739,22 @@ export function OutreachScreen({
                             Draft all {lead.emails.length} companies
                           </Button>
                         )}
-                        <Button variant="primary" size="sm" onClick={() => openLeadComposer(lead)}>
-                          <Send size={13} className="mr-1.5" />
-                          {lead.outreach?.status === ColdEmailStatus.SENT ? "Send follow-up" : "Send email"}
-                        </Button>
+                        {isLeadSent ? (
+                          <button
+                            type="button"
+                            onClick={() => openLeadComposer(lead)}
+                            title="Email sent. Click to send a follow-up."
+                            className="inline-flex items-center gap-1.5 rounded-control border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300"
+                          >
+                            <CheckCircle2 size={13} aria-hidden="true" />
+                            Email sent
+                          </button>
+                        ) : (
+                          <Button variant="primary" size="sm" onClick={() => openLeadComposer(lead)}>
+                            <Send size={13} className="mr-1.5" />
+                            Send email
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </article>
