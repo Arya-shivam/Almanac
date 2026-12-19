@@ -157,16 +157,19 @@ export const syncGitHubWorkAction = action(
 
 // ─── Cold outreach ───────────────────────────────────────────────────────────
 
+const trimmedEmail = z.string().trim().pipe(z.email("Enter a valid recipient email address."));
+const cappedText = (max: number) => z.string().trim().transform((value) => value.slice(0, max));
+
 export const createColdEmailAction = action(
   z.strictObject({
     googleAccountId: z.string().min(1).optional(),
-    toName: z.string().trim().max(150).default(""),
-    toEmail: z.email("Enter a valid recipient email address."),
-    company: z.string().trim().max(150).default(""),
-    role: z.string().trim().max(150).default(""),
-    subject: z.string().trim().max(300).default(""),
-    body: z.string().trim().max(15_000).default(""),
-    notes: z.string().trim().max(2_000).default(""),
+    toName: cappedText(150).default(""),
+    toEmail: trimmedEmail,
+    company: cappedText(150).default(""),
+    role: cappedText(150).default(""),
+    subject: cappedText(300).default(""),
+    body: cappedText(15_000).default(""),
+    notes: cappedText(5_000).default(""),
     followUpDays: z.number().int().min(1).max(30).optional(),
   }),
   async ({ followUpDays, ...data }, { toast }) => {
@@ -198,13 +201,13 @@ export const createBulkColdEmailDraftsAction = action(
     items: z
       .array(
         z.strictObject({
-          toEmail: z.email("Enter a valid recipient email address."),
-          toName: z.string().trim().max(150).default(""),
-          company: z.string().trim().max(150).default(""),
-          role: z.string().trim().max(150).default(""),
-          subject: z.string().trim().max(300).default(""),
-          body: z.string().trim().max(15_000).default(""),
-          notes: z.string().trim().max(2_000).default(""),
+          toEmail: trimmedEmail,
+          toName: cappedText(150).default(""),
+          company: cappedText(150).default(""),
+          role: cappedText(150).default(""),
+          subject: cappedText(300).default(""),
+          body: cappedText(15_000).default(""),
+          notes: cappedText(5_000).default(""),
         }),
       )
       .min(1)
@@ -258,14 +261,14 @@ export const updateColdEmailAction = action(
   z.strictObject({
     id: z.string().min(1),
     googleAccountId: z.string().nullable().optional(),
-    toName: z.string().trim().max(150).optional(),
-    toEmail: z.email("Enter a valid email address.").optional(),
-    company: z.string().trim().max(150).optional(),
-    role: z.string().trim().max(150).optional(),
-    subject: z.string().trim().max(300).optional(),
-    body: z.string().trim().max(15_000).optional(),
+    toName: cappedText(150).optional(),
+    toEmail: trimmedEmail.optional(),
+    company: cappedText(150).optional(),
+    role: cappedText(150).optional(),
+    subject: cappedText(300).optional(),
+    body: cappedText(15_000).optional(),
     status: z.enum(ColdEmailStatus).optional(),
-    notes: z.string().trim().max(2_000).optional(),
+    notes: cappedText(5_000).optional(),
     followUpAt: z.string().nullable().optional(),
   }),
   async ({ id, followUpAt, ...data }) => {
@@ -305,13 +308,13 @@ export const sendDirectColdEmailAction = action(
   z.strictObject({
     id: z.string().min(1).optional(),
     googleAccountId: z.string().min(1).optional(),
-    toName: z.string().trim().max(150).default(""),
-    toEmail: z.email("Enter a valid recipient email address."),
-    company: z.string().trim().max(150).default(""),
-    role: z.string().trim().max(150).default(""),
-    subject: z.string().trim().min(1, "Add a subject line first.").max(300),
-    body: z.string().trim().min(1, "Write a short message first.").max(15_000),
-    notes: z.string().trim().max(2_000).default(""),
+    toName: cappedText(150).default(""),
+    toEmail: trimmedEmail,
+    company: cappedText(150).default(""),
+    role: cappedText(150).default(""),
+    subject: z.string().trim().min(1, "Add a subject line first.").transform((v) => v.slice(0, 300)),
+    body: z.string().trim().min(1, "Write a short message first.").transform((v) => v.slice(0, 15_000)),
+    notes: cappedText(5_000).default(""),
     followUpDays: z.number().int().min(1).max(30).optional(),
     attachBaseResume: z.boolean().default(false),
     bookmarkId: z.string().min(1).optional(),
@@ -372,10 +375,10 @@ const coldDraftSchema = z.object({
 
 export const draftColdEmailAiAction = action(
   z.strictObject({
-    toName: z.string().trim().max(150).default(""),
-    company: z.string().trim().max(150).default(""),
-    role: z.string().trim().max(150).default(""),
-    context: z.string().trim().max(2_000).default(""),
+    toName: cappedText(150).default(""),
+    company: cappedText(150).default(""),
+    role: cappedText(150).default(""),
+    context: cappedText(5_000).default(""),
   }),
   async ({ toName, company, role, context }) => {
     if (!(await isAiConfigured())) {

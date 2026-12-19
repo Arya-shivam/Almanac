@@ -179,8 +179,12 @@ export function OutreachScreen({
   const hasPrefill = Boolean(prefill.toEmail || prefill.context || prefill.company || prefill.role);
   const [composerOpen, setComposerOpen] = useState(hasPrefill);
   const [composer, setComposer] = useState<ComposerState>(() => emptyComposer(defaultAccountId, prefill));
+  const [composerError, setComposerError] = useState<string | null>(null);
 
-  const patchComposer = (patch: Partial<ComposerState>) => setComposer((prev) => ({ ...prev, ...patch }));
+  const patchComposer = (patch: Partial<ComposerState>) => {
+    setComposerError(null);
+    setComposer((prev) => ({ ...prev, ...patch }));
+  };
 
   const openBlankComposer = () => {
     setComposer(emptyComposer(defaultAccountId));
@@ -327,15 +331,16 @@ export function OutreachScreen({
 
   const saveDraft = () =>
     startBusy(async () => {
+      setComposerError(null);
       const payload = {
         ...(composer.googleAccountId ? { googleAccountId: composer.googleAccountId } : {}),
-        toName: composer.toName,
-        toEmail: composer.toEmail,
-        company: composer.company,
-        role: composer.role,
-        subject: composer.subject,
-        body: composer.body,
-        notes: composer.context,
+        toName: composer.toName.trim(),
+        toEmail: composer.toEmail.trim(),
+        company: composer.company.trim(),
+        role: composer.role.trim(),
+        subject: composer.subject.trim(),
+        body: composer.body.trim(),
+        notes: composer.context.trim().slice(0, 5_000),
       };
       const res = composer.draftId
         ? await updateColdEmailAction({ id: composer.draftId, ...payload })
@@ -346,21 +351,29 @@ export function OutreachScreen({
         }
         setComposerOpen(false);
         router.refresh();
+      } else if (!res.ok) {
+        const fieldMsgs = res.fieldErrors
+          ? Object.entries(res.fieldErrors)
+              .filter(([, msgs]) => msgs && msgs.length > 0)
+              .map(([k, msgs]) => `${k}: ${msgs!.join(", ")}`)
+          : [];
+        setComposerError(fieldMsgs.length > 0 ? fieldMsgs.join(" · ") : res.error);
       }
     });
 
   const sendDirect = () =>
     startBusy(async () => {
+      setComposerError(null);
       const res = await sendDirectColdEmailAction({
         ...(composer.draftId ? { id: composer.draftId } : {}),
         ...(composer.googleAccountId ? { googleAccountId: composer.googleAccountId } : {}),
-        toName: composer.toName,
-        toEmail: composer.toEmail,
-        company: composer.company,
-        role: composer.role,
-        subject: composer.subject,
-        body: composer.body,
-        notes: composer.context,
+        toName: composer.toName.trim(),
+        toEmail: composer.toEmail.trim(),
+        company: composer.company.trim(),
+        role: composer.role.trim(),
+        subject: composer.subject.trim(),
+        body: composer.body.trim(),
+        notes: composer.context.trim().slice(0, 5_000),
         followUpDays: composer.followUpDays,
         attachBaseResume: composer.attachBaseResume,
         ...(composer.sourceLead ? { bookmarkId: composer.sourceLead.bookmarkId, markBookmarkDone: composer.markBookmarkDone } : {}),
@@ -371,6 +384,13 @@ export function OutreachScreen({
         }
         setComposerOpen(false);
         router.refresh();
+      } else if (!res.ok) {
+        const fieldMsgs = res.fieldErrors
+          ? Object.entries(res.fieldErrors)
+              .filter(([, msgs]) => msgs && msgs.length > 0)
+              .map(([k, msgs]) => `${k}: ${msgs!.join(", ")}`)
+          : [];
+        setComposerError(fieldMsgs.length > 0 ? fieldMsgs.join(" · ") : res.error);
       }
     });
 
@@ -1027,6 +1047,12 @@ export function OutreachScreen({
                 />
               )}
             </div>
+
+            {composerError && (
+              <p role="alert" className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-caption text-danger">
+                {composerError}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
               <Button variant="text" onClick={() => setComposerOpen(false)} disabled={busy}>
