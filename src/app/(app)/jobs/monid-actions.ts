@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { action, ActionError } from "@/lib/action";
+import { loadDismissedKeys } from "@/lib/dismissed-cards";
 import { discoveredOpportunitySchema } from "@/lib/discovery";
 import { loadJobSearchConfig } from "@/lib/job-search/config";
 import { loadProfileJobKeywords } from "@/lib/job-search/profile-keywords-data";
@@ -56,7 +57,12 @@ export const runMonidSearch = action(
     if (!(await loadJobSearchConfig()).monidSelected) {
       throw new ActionError("Monid is no longer the selected job source. Choose Monid in job search settings before running a paid search.");
     }
-    return searchMonidJobs(input);
+    const [result, dismissed] = await Promise.all([searchMonidJobs(input), loadDismissedKeys("jobs")]);
+    if (dismissed.size === 0) return result;
+    return {
+      ...result,
+      posts: result.posts.filter((post) => !dismissed.has(post.sourceUrl.trim().toLowerCase().replace(/\/+$/, ""))),
+    };
   },
 );
 

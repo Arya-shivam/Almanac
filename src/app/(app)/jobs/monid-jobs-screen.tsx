@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpDown, ChevronDown, Clock, ExternalLink, Globe2, KeyRound, Loader2 } from "lucide-react";
+import { ArrowUpDown, Check, ChevronDown, Clock, ExternalLink, Globe2, KeyRound, Loader2, Mail, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 
@@ -16,7 +16,28 @@ import { JOB_KEY_UNREADABLE, MONID_KEY_URL, type JobKeyState } from "@/lib/job-s
 import { MONID_CHANNELS, monidJobsInputSchema, type MonidJobSearchInput, type MonidJobsQuote, type MonidJobsSearch } from "@/lib/monid-job-search";
 import { suggestMonidRoles } from "@/lib/monid-x-posts";
 
-import { getMonidQuote, runMonidSearch, saveMonidApiKey, saveMonidOpportunity } from "./monid-actions";
+import { getMonidQuote, runMonidSearch, saveMonidApiKey } from "./monid-actions";
+import { dismissWideJobAction, saveWideJobToPipelineAction } from "./wide-actions";
+
+const EMAIL_RE = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/;
+
+function buildOutreachHref(post: DiscoveredOpportunity, roleTitle: string): string {
+  const targets = post.targets ?? [];
+  const targetEmail = targets.find((t): t is Extract<typeof t, { kind: "email" }> => t.kind === "email")?.address ?? "";
+  const textEmail = targetEmail || (post.text.match(EMAIL_RE)?.[0] ?? "");
+  const params = new URLSearchParams();
+  if (textEmail) params.set("to", textEmail);
+  if (post.company?.trim()) params.set("company", post.company.trim());
+  if (roleTitle.trim()) params.set("role", roleTitle.trim());
+  const snippet = [
+    post.text.replace(/\s+/g, " ").trim().slice(0, 800),
+    `Source (${sourceLabels[post.source]}): ${post.sourceUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  if (snippet) params.set("context", snippet);
+  return `/outreach?${params.toString()}`;
+}
 
 const destinationLabels = { form: "Application form", careers: "Application link", dm: "Direct message" } as const;
 const evidenceLabels = { post: "Original post", job: "Job listing", "search-result": "Indexed snippet" } as const;
@@ -226,11 +247,11 @@ export function MonidJobsScreen({
   return (
     <PageHeader
       title="Monid job search"
-      description="Search hiring posts, job listings and indexed careers pages from the last 24 hours; review the evidence before saving a role."
+      description="Search hiring posts, job listings and indexed careers pages from the last 24 hours; apply directly, email, or add to your Pipeline."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/jobs" className={buttonClassName("secondary", "sm")}>Wide search</Link>
-          <Link href="/jobs/opportunities" className={buttonClassName("secondary", "sm")}>Opportunities</Link>
+          <Link href="/applications" className={buttonClassName("secondary", "sm")}>Pipeline</Link>
         </div>
       }
     >
@@ -525,37 +546,54 @@ export function MonidJobsScreen({
   );
 }
 
-type DraftRole = {
-  id: number;
-  title: string;
-  company: string;
-  location: string;
-  savedId?: string;
-  dismissed?: boolean;
-};
-
 function PostReview({ post, now, hidden }: { post: DiscoveredOpportunity; now: Date; hidden: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const [roles, setRoles] = useState<DraftRole[]>(() => {
-    const titles = post.title ? [post.title] : post.source === "x" ? suggestMonidRoles({ ...post, postId: post.externalId }) : [];
-    return (titles.length ? titles : [""]).map((title, index) => ({
-      id: index,
-      title,
-      company: post.company ?? "",
-      location: post.location ?? "",
-    }));
-  });
-  const nextRoleId = useRef(roles.length);
+  const [dismissed, setDismissed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [pipelineAppId, setPipelineAppId] = useState<string | null>(null);
   const headingId = useId();
   const detailsId = useId();
+
   const targets = post.targets ?? [];
   const primaryApplyTarget = targets.find((target): target is Extract<typeof target, { url: string }> => target.kind === "form" || target.kind === "careers");
+  const applyUrl = primaryApplyTarget?.url ?? post.sourceUrl;
+  const roleTitle =
+    post.title?.trim() ||
+    (post.source === "x" ? suggestMonidRoles({ ...post, postId: post.externalId })[0] : "") ||
+    "Software Engineer";
+  const companyName = post.company?.trim() || post.author?.trim() || sourceLabels[post.source];
   const age = postedAgeInfo(post.postedAt, now);
-  const savedCount = roles.filter((role) => Boolean(role.savedId)).length;
   const previewText = post.text.replace(/\s+/g, " ").trim();
+  const outreachHref = buildOutreachHref(post, roleTitle);
 
-  const updateRole = (id: number, patch: Partial<DraftRole>) => {
-    setRoles((current) => current.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)));
+  if (dismissed) return null;
+
+  const handleAddToPipeline = async () => {
+    if (saving || pipelineAppId) return;
+    setSaving(true);
+    try {
+      const res = toastResult(
+        await saveWideJobToPipelineAction({
+          id: postKey(post),
+          title: roleTitle.slice(0, 300),
+          company: companyName.slice(0, 200),
+          location: (post.location ?? "").slice(0, 200),
+          url: applyUrl,
+          description: post.text.slice(0, 50_000),
+          channelLabel: `Monid · ${sourceLabels[post.source]}`,
+        }),
+      );
+      if (res.ok) {
+        setPipelineAppId(res.data.applicationId);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDismiss = async () => {
+    setDismissed(true);
+    toastResult(await dismissWideJobAction({ url: post.sourceUrl }));
   };
 
   return (
@@ -584,10 +622,10 @@ function PostReview({ post, now, hidden }: { post: DiscoveredOpportunity; now: D
               ) : (
                 <span className="text-muted">Last 24h · indexed</span>
               )}
-              {savedCount > 0 && (
+              {pipelineAppId && (
                 <>
                   <span className="text-faint" aria-hidden="true">·</span>
-                  <span className="font-semibold text-fresh">Saved ({savedCount})</span>
+                  <span className="font-semibold text-fresh">In Pipeline</span>
                 </>
               )}
             </div>
@@ -602,45 +640,71 @@ function PostReview({ post, now, hidden }: { post: DiscoveredOpportunity; now: D
             )}
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-nowrap">
             <a
-              href={post.sourceUrl}
+              href={applyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={cn(buttonClassName("text", "sm"), "min-h-9 gap-1 px-2.5 text-xs")}
+              className={cn(buttonClassName("primary", "sm"), "min-h-9 gap-1 px-2.5 text-xs")}
             >
-              <span>Source</span>
+              <span>Apply</span>
               <ExternalLink size={12} aria-hidden="true" />
-              <span className="sr-only"> — View source on {sourceLabels[post.source]} (opens in a new tab)</span>
+              <span className="sr-only"> — Open and apply on {sourceLabels[post.source]} (opens in a new tab)</span>
             </a>
-            {primaryApplyTarget && (
-              <a
-                href={primaryApplyTarget.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={cn(buttonClassName("text", "sm"), "min-h-9 gap-1 px-2.5 text-xs")}
+            <Link
+              href={outreachHref}
+              className={cn(buttonClassName("secondary", "sm"), "min-h-9 gap-1 px-2.5 text-xs")}
+              title="Draft cold email in Outreach"
+            >
+              <Mail size={12} aria-hidden="true" />
+              <span>Email</span>
+            </Link>
+            {pipelineAppId ? (
+              <Link
+                href={`/applications/${pipelineAppId}`}
+                className={cn(buttonClassName("secondary", "sm"), "min-h-9 gap-1 px-2.5 text-xs")}
               >
-                <span>Apply</span>
-                <ExternalLink size={12} aria-hidden="true" />
-                <span className="sr-only"> — {destinationLabels[primaryApplyTarget.kind]} (opens in a new tab)</span>
-              </a>
+                <Check size={12} className="text-emerald-500" aria-hidden="true" />
+                <span>In Pipeline →</span>
+              </Link>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => void handleAddToPipeline()}
+                className="min-h-9 gap-1 px-2.5 text-xs"
+              >
+                <Plus size={12} aria-hidden="true" />
+                <span>{saving ? "Adding…" : "Add to Pipeline"}</span>
+              </Button>
             )}
             <Button
               type="button"
-              variant="secondary"
+              variant="text"
               size="sm"
               aria-expanded={expanded}
               aria-controls={detailsId}
               onClick={() => setExpanded((current) => !current)}
-              className="min-h-9 gap-1.5"
+              className="min-h-9 gap-1 px-2 text-xs"
             >
-              <span>{expanded ? "Hide details" : "View details"}</span>
+              <span>{expanded ? "Hide" : "Details"}</span>
               <ChevronDown
-                size={14}
+                size={13}
                 aria-hidden="true"
                 className={cn("transition-transform duration-150", expanded && "rotate-180")}
               />
             </Button>
+            <button
+              type="button"
+              onClick={() => void handleDismiss()}
+              aria-label={`Dismiss ${roleTitle} at ${companyName}`}
+              title="Dismiss job"
+              className="grid size-8 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -670,21 +734,21 @@ function PostReview({ post, now, hidden }: { post: DiscoveredOpportunity; now: D
               <blockquote className="max-h-72 overflow-y-auto rounded-control border border-line bg-paper p-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-document">
                 {post.text}
               </blockquote>
-              {post.evidenceKind === "search-result" && (
-                <p className="text-xs text-muted">
-                  This is indexed search evidence, not a verified full job description. Open the source to confirm the role and whether applications are still open.
-                </p>
-              )}
             </div>
 
-            <div className="flex flex-col gap-2 text-sm">
-              <h4 className="text-label font-semibold text-muted">Published application destinations</h4>
-              {targets.length ? (
+            {targets.length > 0 && (
+              <div className="flex flex-col gap-2 text-sm">
+                <h4 className="text-label font-semibold text-muted">Application destinations</h4>
                 <ul className="flex flex-col gap-1.5">
                   {targets.map((target, index) => (
                     <li key={`${target.kind}-${index}`}>
                       {target.kind === "email" ? (
-                        <span className="break-all font-medium text-ink">Email · {target.address}</span>
+                        <Link
+                          href={outreachHref}
+                          className="break-all font-medium text-primary-text underline underline-offset-2"
+                        >
+                          Email · {target.address} (Draft in Outreach →)
+                        </Link>
                       ) : (
                         <a
                           href={target.url}
@@ -699,128 +763,11 @@ function PostReview({ post, now, hidden }: { post: DiscoveredOpportunity; now: D
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="text-meta text-muted">
-                  No explicit application destination was supplied. Check the source; no email address or DM destination is inferred.
-                </p>
-              )}
-              <p className="text-xs text-muted">
-                Destinations are separate from source evidence. Check which role each destination applies to before applying yourself.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-3 border-t border-line pt-3.5">
-              <h4 className="text-sm font-semibold text-ink">Roles to save</h4>
-              <p className="text-meta text-muted">
-                Review provider facts and conservative title suggestions. Split multiple roles with Add role; each save keeps its own identity and original evidence.
-              </p>
-              {!roles.length && (
-                <p className="text-sm text-muted">No roles selected. Add a role to save an opportunity from this source.</p>
-              )}
-              {roles.map((role) => (
-                <RoleReview
-                  key={role.id}
-                  post={post}
-                  role={role}
-                  onChange={(patch) => updateRole(role.id, patch)}
-                  onRemove={() => setRoles((current) => current.filter((entry) => entry.id !== role.id))}
-                />
-              ))}
-              <Button
-                variant="secondary"
-                size="sm"
-                className="min-h-10 self-start"
-                onClick={() => {
-                  const id = nextRoleId.current++;
-                  setRoles((current) => [
-                    ...current,
-                    { id, title: "", company: post.company ?? "", location: post.location ?? "" },
-                  ]);
-                }}
-              >
-                Add role
-              </Button>
-            </div>
+              </div>
+            )}
           </div>
         )}
       </article>
     </li>
-  );
-}
-
-function RoleReview({
-  post,
-  role,
-  onChange,
-  onRemove,
-}: {
-  post: DiscoveredOpportunity;
-  role: DraftRole;
-  onChange: (patch: Partial<DraftRole>) => void;
-  onRemove: () => void;
-}) {
-  const [error, setError] = useState<string>();
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"title" | "company" | "location", string>>>({});
-  const [pending, startTransition] = useTransition();
-  const roleId = useId();
-
-  const save = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (pending || role.savedId) return;
-    if (!role.title.trim()) {
-      setFieldErrors({ title: "Enter a role title before saving." });
-      return;
-    }
-    setFieldErrors({});
-    setError(undefined);
-    startTransition(async () => {
-      try {
-        const result = toastResult(
-          await saveMonidOpportunity({ post, title: role.title, company: role.company, location: role.location }),
-        );
-        if (!result.ok) {
-          setError(result.error);
-          setFieldErrors({
-            title: result.fieldErrors?.title?.[0],
-            company: result.fieldErrors?.company?.[0],
-            location: result.fieldErrors?.location?.[0],
-          });
-          return;
-        }
-        onChange({ savedId: result.data.postingId, dismissed: result.data.dismissed });
-      } catch {
-        setError("The save request was interrupted. Check Opportunities before saving this role again; saving the same title reuses its existing identity.");
-      }
-    });
-  };
-
-  return (
-    <form onSubmit={save} noValidate aria-label={`Review role: ${role.title || "Untitled role"}`} aria-busy={pending || undefined} className="flex flex-col gap-3.5 border-t border-line pt-3.5">
-      <fieldset disabled={pending || Boolean(role.savedId)} className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2">
-        <legend className="sr-only">Role details</legend>
-        <Input id={`${roleId}-title`} label="Role title" name="title" value={role.title} onChange={(event) => onChange({ title: event.target.value })} required maxLength={500} error={fieldErrors.title} className="sm:col-span-2" />
-        <Input id={`${roleId}-company`} label="Company (optional)" name="company" value={role.company} onChange={(event) => onChange({ company: event.target.value })} maxLength={300} error={fieldErrors.company} hint="Leave blank when the source does not name it." />
-        <Input id={`${roleId}-location`} label="Location (optional)" name="location" value={role.location} onChange={(event) => onChange({ location: event.target.value })} maxLength={300} error={fieldErrors.location} hint="Leave blank when the source does not specify it." />
-      </fieldset>
-      {error && <p role="alert" className="text-sm text-error">{error}</p>}
-      <div className="flex flex-wrap items-center gap-3">
-        {role.savedId ? (
-          <p role="status" className="text-sm">
-            {role.dismissed ? "This role was already dismissed and stays dismissed." : "Saved or already kept."}{" "}
-            <Link href="/jobs/opportunities" className="underline underline-offset-2 hover:text-primary-text">
-              {role.dismissed ? "Open Opportunities" : "View in Opportunities"}
-            </Link>
-            . Existing snapshots stay unchanged; no application was created.
-          </p>
-        ) : (
-          <Button type="submit" variant="secondary" size="sm" disabled={pending} className="min-h-10">
-            {pending ? "Saving opportunity…" : "Save opportunity"}
-          </Button>
-        )}
-        <Button variant="text" size="sm" disabled={pending} onClick={onRemove} aria-label={`Remove role ${role.title || "untitled"} from review`} className="min-h-10">
-          Remove role
-        </Button>
-      </div>
-    </form>
   );
 }

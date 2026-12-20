@@ -7,6 +7,7 @@ import {
   RiCheckLine,
   RiCloseLine,
   RiGlobalLine,
+  RiMailSendLine,
   RiMapPinLine,
   RiSearchLine,
   RiSparkling2Line,
@@ -517,15 +518,36 @@ export function WideJobsScreen({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-separator-border/60 pt-2.5">
-                    <a
-                      href={job.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-caption-1-semibold text-text-accent hover:underline"
-                    >
-                      Open &amp; apply
-                      <RiArrowRightUpLine className="size-3.5" aria-hidden />
-                    </a>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a
+                        href={job.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-caption-1-semibold text-text-accent hover:underline"
+                      >
+                        Open &amp; apply
+                        <RiArrowRightUpLine className="size-3.5" aria-hidden />
+                      </a>
+                      <Link
+                        href={(() => {
+                          const emailMatch = job.description.match(/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/);
+                          const params = new URLSearchParams();
+                          if (emailMatch?.[0]) params.set("to", emailMatch[0]);
+                          if (job.company) params.set("company", job.company);
+                          if (job.title) params.set("role", job.title);
+                          params.set(
+                            "context",
+                            [job.description.slice(0, 800), `Source (${job.channelLabel}): ${job.url}`].filter(Boolean).join("\n\n"),
+                          );
+                          return `/outreach?${params.toString()}`;
+                        })()}
+                        className="inline-flex items-center gap-1 text-caption-1-semibold text-text-secondary hover:text-text-primary hover:underline"
+                        title="Draft cold email in Outreach"
+                      >
+                        <RiMailSendLine className="size-3.5" aria-hidden />
+                        Email
+                      </Link>
+                    </div>
                     {inPipeline ? (
                       <Link
                         href={savedAppId ? `/applications/${savedAppId}` : "/applications"}
