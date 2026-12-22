@@ -30,16 +30,22 @@ import { dismissCardAction } from "@/lib/dismiss-actions";
 export function FollowUpDraftsCard({ drafts }: { drafts: FollowUpDraft[] }) {
   const router = useRouter();
   const [busy, startBusy] = useTransition();
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
 
-  if (drafts.length === 0) return null;
+  const visibleDrafts = drafts.filter((d) => !hiddenIds.has(d.id));
+  if (visibleDrafts.length === 0) return null;
 
   const sendDraft = (id: string) =>
     startBusy(async () => {
-      if (toastResult(await sendFollowUpDraftAction({ id })).ok) router.refresh();
+      if (toastResult(await sendFollowUpDraftAction({ id })).ok) {
+        setHiddenIds((prev) => new Set([...prev, id]));
+        router.refresh();
+      }
     });
 
   const dismissDraft = (id: string) =>
     startBusy(async () => {
+      setHiddenIds((prev) => new Set([...prev, id]));
       if (toastResult(await dismissFollowUpDraftAction({ id })).ok) {
         toast("Dismissed follow-up draft.");
         router.refresh();
@@ -61,7 +67,7 @@ export function FollowUpDraftsCard({ drafts }: { drafts: FollowUpDraft[] }) {
         <div className="flex items-center gap-2">
           <RiMailSendLine className="size-4 text-text-secondary" aria-hidden />
           <span className="text-body-2-semibold text-text-primary">
-            Ready-to-send follow-ups ({drafts.length})
+            Ready-to-send follow-ups ({visibleDrafts.length})
           </span>
           <Chip variant="caption" color="blue">
             Auto-drafted
@@ -70,7 +76,7 @@ export function FollowUpDraftsCard({ drafts }: { drafts: FollowUpDraft[] }) {
       </div>
 
       <ul className="flex flex-col gap-2">
-        {drafts.slice(0, 4).map((draft) => (
+        {visibleDrafts.slice(0, 4).map((draft) => (
           <li
             key={draft.id}
             className="ai-gemini-border flex flex-col gap-2.5 rounded-xl px-4 py-3"

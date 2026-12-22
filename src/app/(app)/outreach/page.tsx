@@ -22,7 +22,7 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
         googleAccount: { select: { id: true, email: true } },
         emails: {
           orderBy: { sentAt: "desc" },
-          take: 3,
+          take: 20,
           select: { id: true, direction: true, fromName: true, fromAddress: true, summary: true, subject: true, sentAt: true, fromSpam: true },
         },
       },
@@ -65,31 +65,39 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
         </Suspense>
       }
       leads={hiringLeads}
-      records={records.map((r) => ({
-        id: r.id,
-        googleAccountId: r.googleAccountId,
-        senderEmail: r.googleAccount?.email ?? null,
-        toName: r.toName,
-        toEmail: r.toEmail,
-        company: r.company,
-        role: r.role,
-        subject: r.subject,
-        body: r.body,
-        status: r.status,
-        sentAt: r.sentAt?.toISOString() ?? null,
-        repliedAt: r.repliedAt?.toISOString() ?? null,
-        followUpAt: r.followUpAt?.toISOString() ?? null,
-        notes: r.notes,
-        replies: r.emails
-          .filter((m) => m.direction === "INCOMING")
-          .map((m) => ({
-            id: m.id,
-            from: m.fromName || m.fromAddress,
-            summary: m.summary || m.subject,
-            sentAt: m.sentAt.toISOString(),
-            fromSpam: m.fromSpam,
-          })),
-      }))}
+      records={records.map((r) => {
+        const outgoing = r.emails.filter((m) => m.direction === "OUTGOING");
+        const followUpCount = Math.max(0, outgoing.length - 1);
+        const lastFollowUpAt = followUpCount > 0 ? outgoing[0]!.sentAt.toISOString() : null;
+        return {
+          id: r.id,
+          googleAccountId: r.googleAccountId,
+          senderEmail: r.googleAccount?.email ?? null,
+          toName: r.toName,
+          toEmail: r.toEmail,
+          company: r.company,
+          role: r.role,
+          subject: r.subject,
+          body: r.body,
+          status: r.status,
+          sentAt: r.sentAt?.toISOString() ?? null,
+          repliedAt: r.repliedAt?.toISOString() ?? null,
+          followUpAt: r.followUpAt?.toISOString() ?? null,
+          followUpCount,
+          lastFollowUpAt,
+          notes: r.notes,
+          replies: r.emails
+            .filter((m) => m.direction === "INCOMING")
+            .slice(0, 3)
+            .map((m) => ({
+              id: m.id,
+              from: m.fromName || m.fromAddress,
+              summary: m.summary || m.subject,
+              sentAt: m.sentAt.toISOString(),
+              fromSpam: m.fromSpam,
+            })),
+        };
+      })}
       accounts={sendableAccounts}
       aiReady={aiReady}
       monidConfigured={monidConfigured}

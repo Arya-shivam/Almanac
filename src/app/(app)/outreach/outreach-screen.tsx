@@ -49,6 +49,8 @@ type ColdEmailView = {
   sentAt: string | null;
   repliedAt: string | null;
   followUpAt: string | null;
+  followUpCount?: number;
+  lastFollowUpAt?: string | null;
   notes: string;
   replies: { id: string; from: string; summary: string; sentAt: string; fromSpam: boolean }[];
 };
@@ -183,6 +185,8 @@ export function OutreachScreen({
       ),
   );
   const [sentBookmarkIds, setSentBookmarkIds] = useState<Set<string>>(() => new Set());
+  const [sendingFollowUpId, setSendingFollowUpId] = useState<string | null>(null);
+  const [followedUpAtById, setFollowedUpAtById] = useState<Record<string, string>>({});
   const [showSourcePost, setShowSourcePost] = useState(true);
 
   const defaultAccountId = accounts.find((a) => a.isPrimary)?.id ?? accounts[0]?.id ?? "";
@@ -220,7 +224,16 @@ export function OutreachScreen({
 
   const sendFollowUp = (id: string) =>
     startBusy(async () => {
-      if (toastResult(await sendColdEmailFollowUpAction({ id })).ok) router.refresh();
+      setSendingFollowUpId(id);
+      try {
+        const res = toastResult(await sendColdEmailFollowUpAction({ id }));
+        if (res.ok) {
+          setFollowedUpAtById((prev) => ({ ...prev, [id]: new Date().toISOString() }));
+          router.refresh();
+        }
+      } finally {
+        setSendingFollowUpId(null);
+      }
     });
 
   const openLeadComposer = (lead: BookmarkHiringLead, chosenEmail?: string) => {
@@ -782,9 +795,28 @@ export function OutreachScreen({
           ) : (
             <ul className="flex flex-col divide-y divide-line">
               {records.map((item) => {
-                const followUpDue = item.status === ColdEmailStatus.SENT && item.followUpAt && new Date(item.followUpAt) <= new Date();
+                const optimisticFollowUpAt = followedUpAtById[item.id] ?? null;
+                const effectiveLastFollowUpAt = optimisticFollowUpAt ?? item.lastFollowUpAt ?? null;
+                const effectiveFollowUpCount =
+                  (item.followUpCount ?? 0) + (optimisticFollowUpAt && !item.lastFollowUpAt ? 1 : optimisticFollowUpAt ? 1 : 0);
+                const followedUpRecently = Boolean(
+                  optimisticFollowUpAt ||
+                    (effectiveLastFollowUpAt && Date.now() - new Date(effectiveLastFollowUpAt).getTime() < 12 * 3_600_000),
+                );
+                const isSendingThisFollowUp = sendingFollowUpId === item.id;
+                const followUpDue =
+                  !followedUpRecently &&
+                  item.status === ColdEmailStatus.SENT &&
+                  item.followUpAt &&
+                  new Date(item.followUpAt) <= new Date();
                 return (
-                  <li key={item.id} className="flex flex-col gap-2 py-4">
+                  <li
+                    key={item.id}
+                    className={cn(
+                      "flex flex-col gap-2 py-4 transition-colors",
+                      followedUpRecently && "rounded-lg bg-emerald-500/[0.05] px-3 -mx-3",
+                    )}
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_BADGE[item.status]}`}>{item.status}</span>
@@ -793,6 +825,16 @@ export function OutreachScreen({
                         </span>
                         {item.company && <span className="text-meta text-muted">· {item.company}</span>}
                         {item.role && <span className="text-meta text-muted">· {item.role}</span>}
+                        {followedUpRecently ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 size={11} aria-hidden="true" />
+                            Follow-up sent{effectiveFollowUpCount > 1 ? ` (${effectiveFollowUpCount})` : ""}
+                          </span>
+                        ) : effectiveFollowUpCount > 0 ? (
+                          <span className="rounded-full bg-canvas px-2 py-0.5 text-[11px] font-medium text-muted border border-line">
+                            {effectiveFollowUpCount} follow-up{effectiveFollowUpCount === 1 ? "" : "s"} sent
+                          </span>
+                        ) : null}
                         {followUpDue && (
                           <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                             Follow-up due
@@ -811,9 +853,24 @@ export function OutreachScreen({
                           </Button>
                         )}
                         {item.status === ColdEmailStatus.SENT && accounts.length > 0 && (
-                          <Button variant="secondary" size="sm" onClick={() => sendFollowUp(item.id)} disabled={busy}>
-                            Send follow-up in thread
-                          </Button>
+                          followedUpRecently ? (
+                            <span
+                              title="Follow-up already sent on this thread today"
+                              className="inline-flex items-center gap-1.5 rounded-control border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                            >
+                              <CheckCircle2 size={13} aria-hidden="true" />
+                              Follow-up sent
+                            </span>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => sendFollowUp(item.id)}
+                              disabled={busy || isSendingThisFollowUp}
+                            >
+                              {isSendingThisFollowUp ? "Sending follow-up…" : "Send follow-up in thread"}
+                            </Button>
+                          )
                         )}
                         {item.status !== ColdEmailStatus.ARCHIVED && (
                           <Button variant="secondary" size="sm" onClick={() => archive(item.id)} disabled={busy}>
@@ -831,8 +888,11 @@ export function OutreachScreen({
                     <div className="flex flex-wrap gap-3 text-meta text-muted">
                       {item.senderEmail && <span>From: {item.senderEmail}</span>}
                       {item.sentAt && <span>Sent: {new Date(item.sentAt).toLocaleDateString()}</span>}
+                      {effectiveLastFollowUpAt && (
+                        <span>Last follow-up: {new Date(effectiveLastFollowUpAt).toLocaleDateString()}</span>
+                      )}
                       {item.followUpAt && item.status === ColdEmailStatus.SENT && (
-                        <span>Follow-up: {new Date(item.followUpAt).toLocaleDateString()}</span>
+                        <span>Next follow-up: {new Date(item.followUpAt).toLocaleDateString()}</span>
                       )}
                     </div>
 

@@ -277,14 +277,21 @@ export async function sendColdEmailFollowUp(
       emails: {
         where: { direction: EmailDirection.OUTGOING },
         orderBy: { sentAt: "desc" },
-        take: 1,
-        select: { messageId: true },
+        take: 2,
+        select: { messageId: true, sentAt: true },
       },
     },
   });
   if (!record) throw new GoogleError("unavailable", "That cold email no longer exists.");
   if (record.status !== ColdEmailStatus.SENT) {
     throw new GoogleError("unavailable", "Only sent cold emails waiting on a reply can receive a follow-up.");
+  }
+  // Guard against accidental duplicate follow-ups on the same thread within 12 hours.
+  if (record.emails.length >= 2) {
+    const lastOutgoing = record.emails[0];
+    if (lastOutgoing && Date.now() - lastOutgoing.sentAt.getTime() < 12 * 3_600_000) {
+      throw new GoogleError("unavailable", "A follow-up was already sent on this thread today.");
+    }
   }
 
   const account = await loadGoogleAccount(record.googleAccountId ?? undefined);

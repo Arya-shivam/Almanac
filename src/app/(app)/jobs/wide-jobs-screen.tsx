@@ -223,12 +223,9 @@ export function WideJobsScreen({
       description="Wide zero-key search across YC actively hiring startups, 50+ direct company ATS boards (Greenhouse, Ashby, Lever), global remote boards, Hacker News Hiring, and your X bookmarks — ranked by fit to your profile."
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <ButtonLink href="/jobs/opportunities" variant="secondary" size="small">
-            Saved leads
-          </ButtonLink>
           {hasMonidOption && (
-            <ButtonLink href="/jobs?mode=monid" variant="ghost" size="small">
-              Monid paid search
+            <ButtonLink href="/jobs?mode=monid" variant="secondary" size="small">
+              Monid search
             </ButtonLink>
           )}
           {hasClassicOption && (
