@@ -20,6 +20,8 @@ pub struct DesktopConfig {
     pub port: Option<u16>,
     /// Optional custom path to Chrome/Edge executable for PDF export (ADR-004).
     pub chrome_executable: Option<String>,
+    /// Optional Chrome profile directory for opening external links (defaults to "Default").
+    pub chrome_profile: Option<String>,
 }
 
 /// Concrete paths & ephemeral boot parameters for one Dossier Desktop run.

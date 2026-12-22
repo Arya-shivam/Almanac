@@ -537,7 +537,7 @@ async function fetchShowHnLeads(): Promise<RawRadarLead[]> {
     .filter((h) => h.title)
     .map((h) => {
       const cleanTitle = h.title!.replace(/^Show HN:\s*/i, "").trim();
-      const split = cleanTitle.split(/\s+[–—\-:]\s+/);
+      const split = cleanTitle.split(/\s+[–—\-:]\s+|;\s+|:\s+/);
       const company = (split[0] && split[0].length <= 42 ? split[0] : cleanTitle.slice(0, 36)).trim();
       const body = stripTags(h.story_text ?? "");
       return {

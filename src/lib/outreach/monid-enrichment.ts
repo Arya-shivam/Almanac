@@ -10,6 +10,7 @@ import { loadJobSearchConfig } from "@/lib/job-search/config";
 import { extractEmailsFromText } from "@/lib/outreach/bookmark-leads";
 import {
   detectMxProvider,
+  discoverFounderContactFree,
   extractDomain,
   generateFounderEmailPatterns,
   type DiscoveredContact,
@@ -90,8 +91,11 @@ export function parseLinkedInFounderResults(output: unknown, company: string): M
   if (!parsed.success) return [];
 
   const seen = new Set<string>();
-  const profiles: MonidFounderProfile[] = [];
-  const companyLower = company.trim().toLowerCase();
+  const scored: { profile: MonidFounderProfile; score: number }[] = [];
+  const cleanCompany = company
+    .split(/\s+[–—\-:]\s+|;\s+|:\s+/)[0]
+    ?.trim() ?? company.trim();
+  const companyLower = cleanCompany.toLowerCase();
 
   for (const item of parsed.data.results) {
     let url: URL;
@@ -119,23 +123,84 @@ export function parseLinkedInFounderResults(output: unknown, company: string): M
 
     if (rawName.length < 3 || rawName.length > 56) continue;
     const snippet = (item.description ?? "").trim();
-    const hay = `${cleanedTitle} ${snippet}`.toLowerCase();
+    const roleAndSnippet = `${roleHint} ${snippet}`.toLowerCase();
+    const nameLower = rawName.toLowerCase();
 
-    // Prioritize profiles that actually mention founder/CTO/CEO/engineering or the company name
-    const looksRelevant =
-      /\b(founder|co-?founder|cto|ceo|chief|head of|vp|engineering|founding|hiring)\b/i.test(hay) ||
-      (companyLower.length >= 2 && hay.includes(companyLower));
-    if (!looksRelevant) continue;
+    const isFounderTitle = /\b(founder|co-?founder|cto|ceo|chief technology|chief executive|founding)\b/i.test(roleAndSnippet);
+    const isLeadershipTitle = /\b(head of|vp|engineering|hiring|director|principal)\b/i.test(roleAndSnippet);
+    const mentionsCompanyInRoleOrBio = companyLower.length >= 2 && roleAndSnippet.includes(companyLower);
+    const onlySurnameMatch =
+      !mentionsCompanyInRoleOrBio &&
+      companyLower.length >= 3 &&
+      nameLower.includes(companyLower);
 
-    profiles.push({
-      name: rawName,
-      title: roleHint || "Founder / Leadership",
-      linkedinUrl: canonicalUrl,
-      snippet: snippet.slice(0, 260),
+    // Reject surname-only false hits (e.g. "Darren Mark Noyce" when searching for startup "Noyce")
+    if (onlySurnameMatch) continue;
+    if (!isFounderTitle && !isLeadershipTitle && !mentionsCompanyInRoleOrBio) continue;
+
+    let score = 0;
+    if (isFounderTitle) score += 50;
+    else if (isLeadershipTitle) score += 20;
+    if (mentionsCompanyInRoleOrBio) score += 40;
+    if (roleHint) score += 5;
+
+    scored.push({
+      score,
+      profile: {
+        name: rawName,
+        title: roleHint || "Founder / Leadership",
+        linkedinUrl: canonicalUrl,
+        snippet: snippet.slice(0, 260),
+      },
     });
   }
 
-  return profiles.slice(0, 6);
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 5).map((s) => s.profile);
+}
+
+/** Free GitHub user + public commit email lookup by founder full name (no API key needed). */
+async function lookupGitHubEmailByFounderName(founderName: string): Promise<string | null> {
+  const clean = founderName.trim();
+  if (clean.split(/\s+/).length < 2) return null;
+  try {
+    const res = await fetch(
+      `https://api.github.com/search/users?q=${encodeURIComponent(`"${clean}" in:name`)}&per_page=3`,
+      {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "Almanac-FounderRadar/1.0" },
+        signal: AbortSignal.timeout(4_500),
+      },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { items?: { login?: string }[] };
+    for (const user of (data.items ?? []).slice(0, 2)) {
+      if (!user.login) continue;
+      const profileRes = await fetch(`https://api.github.com/users/${encodeURIComponent(user.login)}`, {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "Almanac-FounderRadar/1.0" },
+        signal: AbortSignal.timeout(3_500),
+      });
+      if (profileRes.ok) {
+        const p = (await profileRes.json()) as { email?: string | null };
+        if (p.email && !p.email.includes("noreply.github.com")) return p.email.toLowerCase();
+      }
+      const eventsRes = await fetch(`https://api.github.com/users/${encodeURIComponent(user.login)}/events/public?per_page=10`, {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "Almanac-FounderRadar/1.0" },
+        signal: AbortSignal.timeout(3_500),
+      });
+      if (eventsRes.ok) {
+        const events = (await eventsRes.json()) as { payload?: { commits?: { author?: { email?: string } }[] } }[];
+        for (const ev of events) {
+          for (const commit of ev.payload?.commits ?? []) {
+            const em = commit.author?.email?.trim().toLowerCase();
+            if (em && !em.includes("noreply.github.com") && em.includes("@")) return em;
+          }
+        }
+      }
+    }
+  } catch {
+    // Best-effort free lookup
+  }
+  return null;
 }
 
 async function withMonidClient<T>(work: (client: Client, signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -335,6 +400,40 @@ export async function enrichFounderViaMonid(input: {
             mxProvider: mxProvider ?? undefined,
           });
         }
+      }
+    }
+
+    // Auto-chain: use the top discovered founder name(s) for free GitHub commit email + website contact discovery
+    const topFounder = profiles[0];
+    const siteUrl = input.website?.trim() ?? "";
+    const [ghEmail, freeChain] = await Promise.all([
+      topFounder ? lookupGitHubEmailByFounderName(topFounder.name) : Promise.resolve(null),
+      siteUrl
+        ? discoverFounderContactFree({
+            company,
+            website: siteUrl,
+            founderName: topFounder?.name,
+          }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    if (ghEmail && topFounder) {
+      push({
+        name: topFounder.name,
+        title: topFounder.title,
+        email: ghEmail,
+        confidence: "verified",
+        source: "GitHub public profile/commit",
+        linkedinUrl: topFounder.linkedinUrl,
+        mxProvider: mxProvider ?? undefined,
+      });
+    }
+    if (freeChain) {
+      for (const c of freeChain.contacts) {
+        push({
+          ...c,
+          linkedinUrl: c.linkedinUrl ?? topFounder?.linkedinUrl,
+        });
       }
     }
 

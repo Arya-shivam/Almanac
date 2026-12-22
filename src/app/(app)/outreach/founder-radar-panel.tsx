@@ -3,9 +3,11 @@
 import {
   ArrowUpRight,
   CheckCircle2,
+  Copy,
   Globe,
   Loader2,
   Mail,
+  MessageSquare,
   Radar,
   RefreshCw,
   Search,
@@ -17,7 +19,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 
-import { toastResult } from "@/components/toast";
+import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
@@ -31,8 +33,10 @@ import type {
 import type { MonidFounderProfile, MonidFounderQuote } from "@/lib/outreach/monid-enrichment";
 
 import {
+  draftLinkedInOutreachAction,
   enrichFounderFreeAction,
   enrichFounderMonidAction,
+  logLinkedInOutreachAction,
   quoteMonidFounderAction,
   scanFounderRadarAction,
 } from "./founder-actions";
@@ -151,6 +155,83 @@ export function FounderRadarPanel({
   const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
   const [busyLeadId, setBusyLeadId] = useState<string | null>(null);
   const [pendingQuote, setPendingQuote] = useState<{ leadId: string; quote: MonidFounderQuote } | null>(null);
+  const [linkedInSentLeadIds, setLinkedInSentLeadIds] = useState<Record<string, boolean>>({});
+  const [linkedInDrawer, setLinkedInDrawer] = useState<{
+    leadId: string;
+    profile: MonidFounderProfile;
+    tab: "note" | "dm";
+    connectionNote: string;
+    dmMessage: string;
+    loading: boolean;
+    logging: boolean;
+  } | null>(null);
+
+  const openLinkedInDrawer = async (lead: FounderRadarLead, profile: MonidFounderProfile) => {
+    setLinkedInDrawer({
+      leadId: lead.id,
+      profile,
+      tab: "note",
+      connectionNote: "",
+      dmMessage: "",
+      loading: true,
+      logging: false,
+    });
+    const res = toastResult(
+      await draftLinkedInOutreachAction({
+        founderName: profile.name,
+        founderTitle: profile.title,
+        company: lead.company,
+        hook: lead.hook,
+        proofOfWork: lead.proofOfWork,
+        matchedSkills: lead.matchedSkills,
+      }),
+    );
+    if (res.ok) {
+      setLinkedInDrawer((cur) =>
+        cur && cur.leadId === lead.id && cur.profile.linkedinUrl === profile.linkedinUrl
+          ? { ...cur, connectionNote: res.data.connectionNote, dmMessage: res.data.dmMessage, loading: false }
+          : cur,
+      );
+    } else {
+      setLinkedInDrawer(null);
+    }
+  };
+
+  const copyLinkedInDraft = async () => {
+    if (!linkedInDrawer) return;
+    const text = linkedInDrawer.tab === "note" ? linkedInDrawer.connectionNote : linkedInDrawer.dmMessage;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(
+        linkedInDrawer.tab === "note"
+          ? "Copied Connection Note (<300 chars) & opened in your browser."
+          : "Copied LinkedIn DM & opened in your browser.",
+      );
+    } catch {
+      toast("Opened LinkedIn in your browser (copy the text manually if clipboard was blocked).");
+    }
+  };
+
+  const markLinkedInSent = async (lead: FounderRadarLead) => {
+    if (!linkedInDrawer || linkedInDrawer.logging) return;
+    setLinkedInDrawer((cur) => (cur ? { ...cur, logging: true } : cur));
+    const text = linkedInDrawer.tab === "note" ? linkedInDrawer.connectionNote : linkedInDrawer.dmMessage;
+    const res = toastResult(
+      await logLinkedInOutreachAction({
+        founderName: linkedInDrawer.profile.name,
+        company: lead.company,
+        role: "Founding / Software Engineer",
+        linkedinUrl: linkedInDrawer.profile.linkedinUrl,
+        message: text,
+      }),
+    );
+    if (res.ok) {
+      setLinkedInSentLeadIds((prev) => ({ ...prev, [lead.id]: true }));
+      setLinkedInDrawer(null);
+    } else {
+      setLinkedInDrawer((cur) => (cur ? { ...cur, logging: false } : cur));
+    }
+  };
 
   const runScan = (nextQuery = query) => {
     startScan(async () => {
@@ -385,8 +466,10 @@ export function FounderRadarPanel({
             const quoteForThis = pendingQuote?.leadId === lead.id ? pendingQuote.quote : null;
             const isSentDone =
               lead.alreadyContacted ||
+              Boolean(linkedInSentLeadIds[lead.id]) ||
               Boolean(sentCompanies?.has(lead.company.trim().toLowerCase())) ||
               allContacts.some((c) => Boolean(sentEmails?.has(c.email.trim().toLowerCase())));
+            const drawerForThis = linkedInDrawer?.leadId === lead.id ? linkedInDrawer : null;
 
             return (
               <article
@@ -494,18 +577,123 @@ export function FounderRadarPanel({
                       )}
                       {extra && extra.profiles.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
-                          {extra.profiles.map((prof) => (
-                            <a
-                              key={prof.linkedinUrl}
-                              href={prof.linkedinUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-[6px] border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:underline dark:text-blue-300"
+                          {extra.profiles.map((prof) => {
+                            const isActive = drawerForThis?.profile.linkedinUrl === prof.linkedinUrl;
+                            return (
+                              <button
+                                key={prof.linkedinUrl}
+                                type="button"
+                                onClick={() => void openLinkedInDrawer(lead, prof)}
+                                title={`Draft LinkedIn Connection Note or DM for ${prof.name}`}
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                                  isActive
+                                    ? "border-primary bg-primary text-on-primary"
+                                    : "border-blue-500/30 bg-blue-500/10 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300",
+                                )}
+                              >
+                                <MessageSquare size={10} aria-hidden="true" />
+                                in · {prof.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {drawerForThis && (
+                        <div className="ai-gemini-border ai-gemini-surface-canvas mt-1 flex flex-col gap-2 rounded-control p-3 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setLinkedInDrawer((c) => (c ? { ...c, tab: "note" } : c))}
+                                className={cn(
+                                  "rounded px-2 py-0.5 text-[11px] font-medium transition-colors",
+                                  drawerForThis.tab === "note"
+                                    ? "bg-primary text-on-primary"
+                                    : "border border-line bg-card text-muted hover:text-ink",
+                                )}
+                              >
+                                Connection Note ({drawerForThis.connectionNote.length}/300)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLinkedInDrawer((c) => (c ? { ...c, tab: "dm" } : c))}
+                                className={cn(
+                                  "rounded px-2 py-0.5 text-[11px] font-medium transition-colors",
+                                  drawerForThis.tab === "dm"
+                                    ? "bg-primary text-on-primary"
+                                    : "border border-line bg-card text-muted hover:text-ink",
+                                )}
+                              >
+                                Direct Message
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setLinkedInDrawer(null)}
+                              aria-label="Close LinkedIn draft"
+                              className="grid size-6 place-items-center rounded text-muted hover:bg-hover hover:text-ink"
                             >
-                              in · {prof.name}
-                              <ArrowUpRight size={10} aria-hidden="true" />
-                            </a>
-                          ))}
+                              <X size={13} aria-hidden="true" />
+                            </button>
+                          </div>
+
+                          {drawerForThis.loading ? (
+                            <div className="flex items-center gap-2 py-3 text-muted">
+                              <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                              Drafting personalized LinkedIn outreach for {drawerForThis.profile.name}…
+                            </div>
+                          ) : (
+                            <>
+                              <textarea
+                                rows={drawerForThis.tab === "note" ? 3 : 6}
+                                value={drawerForThis.tab === "note" ? drawerForThis.connectionNote : drawerForThis.dmMessage}
+                                onChange={(e) =>
+                                  setLinkedInDrawer((c) =>
+                                    c
+                                      ? c.tab === "note"
+                                        ? { ...c, connectionNote: e.target.value }
+                                        : { ...c, dmMessage: e.target.value }
+                                      : c,
+                                  )
+                                }
+                                className="w-full rounded-control border border-line-field bg-input px-2.5 py-2 text-xs leading-relaxed text-ink focus:border-primary focus:outline-none"
+                              />
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <a
+                                  href={drawerForThis.profile.linkedinUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink hover:underline"
+                                >
+                                  Open profile <ArrowUpRight size={10} aria-hidden="true" />
+                                </a>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <a
+                                    href={drawerForThis.profile.linkedinUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => void copyLinkedInDraft()}
+                                    className="inline-flex items-center gap-1.5 rounded-control bg-primary px-3 py-1.5 text-xs font-medium text-on-primary transition-colors hover:brightness-105"
+                                  >
+                                    <Copy size={11} aria-hidden="true" />
+                                    Copy &amp; Open LinkedIn
+                                    <ArrowUpRight size={11} aria-hidden="true" />
+                                  </a>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={drawerForThis.logging}
+                                    onClick={() => void markLinkedInSent(lead)}
+                                  >
+                                    <CheckCircle2 size={11} className="mr-1.5" aria-hidden="true" />
+                                    {drawerForThis.logging ? "Logging…" : "Mark sent"}
+                                  </Button>
+                                </div>
+                              </div>
+                            </>
+                          )}
                         </div>
                       )}
                       {allContacts.length > 0 && (
