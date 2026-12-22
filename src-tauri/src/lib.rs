@@ -378,13 +378,11 @@ fn open_external_url<R: Runtime>(
         if let Some(chrome) = resolve_chrome_binary(chrome_exe) {
             let mut cmd = std::process::Command::new(chrome);
             cmd.arg(format!("--profile-directory={chrome_profile}"))
-                .arg(url.as_str());
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                cmd.creation_flags(CREATE_NO_WINDOW);
-            }
+                .arg("--new-tab")
+                .arg(url.as_str())
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
             if cmd.spawn().is_ok() {
                 return;
             }
