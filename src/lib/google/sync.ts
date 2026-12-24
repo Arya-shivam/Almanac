@@ -20,6 +20,8 @@ import { lastKnownTimeZone } from "@/lib/time-zone";
 
 import { googleConnection, loadGoogleAccounts } from "./account";
 import { pullInterviewEvents } from "./availability";
+import { isBounceNotification } from "./bounce";
+import { recordBouncedEmail } from "./bounce-store";
 import { GoogleError } from "./errors";
 import { currentHistoryId, getMessage, messagesSince, searchMessages, type ReadMail } from "./gmail";
 import { isJobAlertOrPromoEmail } from "./job-alert-filter";
@@ -285,8 +287,18 @@ async function runSyncForAccount({
       ? (coldEmails.byThread.get(mail.threadId) ?? coldEmails.byRecipient.get(from.address.toLowerCase()) ?? null)
       : (coldEmails.byThread.get(mail.threadId) ?? null);
 
+    const isBounce =
+      !outgoing &&
+      isBounceNotification({
+        fromAddress: from.address,
+        fromName: from.name,
+        subject: mail.subject,
+        body: mail.text,
+      });
+
     const isJobAlert =
       !outgoing &&
+      !isBounce &&
       isJobAlertOrPromoEmail({
         fromName: from.name,
         fromAddress: from.address,
@@ -295,14 +307,14 @@ async function runSyncForAccount({
       });
 
     if (isSpam) {
-      // Never rescue automated job-alert ad digests from Spam
-      if (isJobAlert) continue;
+      // Never rescue automated job-alert ad digests or bounces from Spam
+      if (isJobAlert || isBounce) continue;
       // Only rescue spam if it matches a known application/cold email OR looks hiring/recruiter-related.
       const looksRelevant = Boolean(match || coldEmailId || SPAM_RESCUE_PATTERN.test(`${mail.subject}\n${mail.text.slice(0, 1200)}`));
       if (outgoing || !looksRelevant) continue;
     } else {
       // Your own mail only counts in a thread Dossier knows; other mail follows the scope setting.
-      if (!match && !coldEmailId && (outgoing || scope === "known" || !mail.labels.includes("INBOX"))) continue;
+      if (!match && !coldEmailId && !isBounce && (outgoing || scope === "known" || !mail.labels.includes("INBOX"))) continue;
       if (outgoing && match?.by !== "thread" && !coldEmailId) continue;
     }
 
@@ -313,7 +325,7 @@ async function runSyncForAccount({
         gmailId: mail.id,
         threadId: mail.threadId,
         googleAccountId: accountId,
-        applicationId: isJobAlert ? null : (match?.applicationId ?? null),
+        applicationId: isJobAlert || isBounce ? null : (match?.applicationId ?? null),
         coldEmailId: isJobAlert ? null : coldEmailId,
         direction: outgoing ? EmailDirection.OUTGOING : EmailDirection.INCOMING,
         fromName: from.name,
@@ -324,12 +336,40 @@ async function runSyncForAccount({
         body,
         sentAt: mail.date,
         fromSpam: isSpam,
-        ...(isJobAlert ? { useful: false, category: "job_alert" } : {}),
-        // Your own messages & job-alert ad digests need no answer.
-        handledAt: outgoing || isJobAlert ? mail.date : null,
+        ...(isBounce
+          ? { useful: false, category: "bounce" }
+          : isJobAlert
+            ? { useful: false, category: "job_alert" }
+            : {}),
+        // Your own messages, bounces & job-alert ad digests need no answer.
+        handledAt: outgoing || isJobAlert || isBounce ? mail.date : null,
       },
       update: {},
     });
+
+    if (isBounce && coldEmailId) {
+      const target = await prisma.coldEmail
+        .findUnique({ where: { id: coldEmailId }, select: { toEmail: true, notes: true } })
+        .catch(() => null);
+      if (target) {
+        const nextNotes = target.notes.startsWith("[BOUNCED]")
+          ? target.notes
+          : `[BOUNCED] ${target.notes}`.trim();
+        await prisma.coldEmail
+          .updateMany({
+            where: { id: coldEmailId },
+            data: { status: ColdEmailStatus.ARCHIVED, followUpAt: null, notes: nextNotes },
+          })
+          .catch(() => {});
+        await recordBouncedEmail(target.toEmail).catch(() => {});
+      }
+      counts.kept++;
+      continue;
+    }
+    if (isBounce) {
+      counts.kept++;
+      continue;
+    }
 
     if (match && !isJobAlert) threads.set(mail.threadId, match.applicationId);
     if (coldEmailId && !outgoing && !isJobAlert) {

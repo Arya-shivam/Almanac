@@ -43,24 +43,46 @@ Email body sections (separated by a single blank line):
 
    Thanks,
    <Candidate Full Name>
-   <Candidate website/portfolio URL from profile, if present>
+   <Compact line with verified portfolio | GitHub | LinkedIn URLs from provided links, omitting any that were not provided>
 
 Strict truthfulness and style rules:
-- Use ONLY real facts, roles, dates, projects, metrics, skills, and URLs present in the candidate's profile, facts, or links. Never invent URLs, employers, years of experience, or logistics answers.
+- Use ONLY real facts, roles, dates, projects, metrics, skills, and URLs present in the candidate's profile, facts, or verified links. Never invent URLs, employers, years of experience, or logistics answers.
 - If a project has no URL in the profile, omit the parentheses/link cleanly.
 - If the candidate has no active current project, highlight their strongest flagship project under "What I'm building now" or adjust the heading to "What I've built".
 - Keep it concise, concrete, and punchy (~140–230 words), with zero buzzwords or filler.
 - Do not use em-dashes (—) inside body sentences; use commas or hyphens instead.`;
 
+export type OutreachLinkExtras = {
+  githubUrl?: string;
+  portfolioUrl?: string;
+};
+
+function inferGithubUrl(profile: ProfileData): string {
+  const fromProjects = profile.projects
+    .map((project) => project.link.trim())
+    .find((link) => /^https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9-]{1,39}(?:\/|$)/i.test(link));
+  if (fromProjects) {
+    const match = /^(https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9-]{1,39})/i.exec(fromProjects);
+    if (match?.[1]) return match[1].replace(/^http:/i, "https:");
+  }
+  const fromFacts = profile.facts
+    .map((fact) => fact.text)
+    .join(" ")
+    .match(/https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9-]{1,39}/i)?.[0];
+  return fromFacts ? fromFacts.replace(/^http:/i, "https:") : "";
+}
+
 /**
- * Formats the candidate's real website/portfolio and project URLs so outreach
- * prompts can cite verifiable links without ever guessing or fabricating URLs.
+ * Formats the candidate's real website/portfolio, GitHub, LinkedIn, and project URLs
+ * so outreach prompts can cite verifiable links without ever guessing or fabricating URLs.
  */
-export function outreachLinksForPrompt(profile: ProfileData): string {
+export function outreachLinksForPrompt(profile: ProfileData, extras?: OutreachLinkExtras): string {
   const lines: string[] = [];
-  const website = profile.basics.website.trim();
+  const website = (extras?.portfolioUrl?.trim() || profile.basics.website.trim());
   const linkedin = profile.basics.linkedin.trim();
+  const github = (extras?.githubUrl?.trim() || inferGithubUrl(profile));
   if (website) lines.push(`Portfolio / website: ${website}`);
+  if (github) lines.push(`GitHub: ${github}`);
   if (linkedin) lines.push(`LinkedIn: ${linkedin}`);
 
   const projectLinks = profile.projects
@@ -74,4 +96,98 @@ export function outreachLinksForPrompt(profile: ProfileData): string {
   }
 
   return lines.join("\n");
+}
+
+const COMPLEXITY_KEYWORDS = [
+  "distributed",
+  "agent",
+  "agentic",
+  "rag",
+  "pipeline",
+  "multi-tenant",
+  "real-time",
+  "realtime",
+  "tauri",
+  "postgres",
+  "postgresql",
+  "llm",
+  "api",
+  "compiler",
+  "engine",
+  "scale",
+  "vector",
+  "embedding",
+  "queue",
+  "kubernetes",
+  "docker",
+  "fastapi",
+  "rust",
+  "stream",
+  "websocket",
+  "microservice",
+  "automation",
+  "cache",
+  "redis",
+  "workflow",
+];
+
+/**
+ * Scores every project in the candidate's profile against target job/startup text plus
+ * architectural complexity signals so outreach leads with the strongest relevant build.
+ */
+export function pickBestComplexProject(
+  profile: ProfileData,
+  targetText: string,
+): { name: string; link: string; summary: string } | null {
+  if (!profile.projects || profile.projects.length === 0) return null;
+
+  const skillMap = new Map(profile.skills.map((s) => [s.id, s.name]));
+  const targetTokens = new Set(
+    targetText
+      .toLowerCase()
+      .replace(/[^a-z0-9+#.-]+/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length >= 2),
+  );
+
+  let best: { score: number; project: { name: string; link: string; summary: string } } | null = null;
+
+  for (const proj of profile.projects) {
+    const name = proj.name.trim();
+    if (!name) continue;
+    const bullets = proj.bullets
+      .split("\n")
+      .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+      .filter(Boolean);
+    const skillNames = proj.skillIds.flatMap((id) => skillMap.get(id) ?? []);
+    const hay = `${name} ${bullets.join(" ")} ${skillNames.join(" ")}`.toLowerCase();
+
+    let score = 0;
+    // Target relevance overlap
+    for (const token of targetTokens) {
+      if (hay.includes(token)) score += 6;
+    }
+    // Complexity / systems-depth signals
+    for (const kw of COMPLEXITY_KEYWORDS) {
+      if (hay.includes(kw)) score += 3;
+    }
+    // Prefer projects with richer proof bullets, live links, and ongoing status
+    score += Math.min(8, bullets.length * 2);
+    if (proj.link.trim()) score += 4;
+    if (proj.current) score += 4;
+
+    const summary = bullets.slice(0, 2).join(" ").slice(0, 240);
+    if (!best || score > best.score) {
+      best = {
+        score,
+        project: {
+          name,
+          link: proj.link.trim(),
+          summary: summary || (skillNames.length > 0 ? `Built with ${skillNames.slice(0, 5).join(", ")}.` : ""),
+        },
+      };
+    }
+  }
+
+  return best?.project ?? null;
 }

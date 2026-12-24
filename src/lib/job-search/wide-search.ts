@@ -2,6 +2,15 @@ import "server-only";
 
 import { BookmarkStatus } from "@/generated/prisma/enums";
 import { addDismissedKeys, loadDismissedKeys } from "@/lib/dismissed-cards";
+import {
+  EXPANDED_ASHBY_BOARDS,
+  EXPANDED_GREENHOUSE_BOARDS,
+  EXPANDED_LEVER_BOARDS,
+  extractCareersPageJobs,
+  loadWatchlist,
+  SMARTRECRUITERS_BOARDS,
+  WORKABLE_BOARDS,
+} from "@/lib/job-search/ats-directory";
 import { loadProfileJobKeywords } from "@/lib/job-search/profile-keywords-data";
 import { loadProfile } from "@/lib/profile-data";
 import { prisma } from "@/lib/prisma";
@@ -11,6 +20,9 @@ export type WideJobChannelId =
   | "greenhouse"
   | "ashby"
   | "lever"
+  | "smartrecruiters"
+  | "workable"
+  | "watchlist"
   | "remotive"
   | "himalayas"
   | "remoteok"
@@ -26,9 +38,12 @@ export const WIDE_JOB_CHANNELS: ReadonlyArray<{
   description: string;
 }> = [
   { id: "yc", label: "YC Startups", description: "Actively hiring Y Combinator startups (Bengaluru, India & Remote)" },
-  { id: "greenhouse", label: "Greenhouse ATS", description: "Direct openings from 26 top tech & India-hub companies" },
-  { id: "ashby", label: "Ashby ATS", description: "Direct openings from 21 AI & high-growth startups" },
-  { id: "lever", label: "Lever ATS", description: "Direct openings from Palantir, Meesho, Zeta, CRED & Fi" },
+  { id: "greenhouse", label: "Greenhouse ATS", description: `Direct openings from ${EXPANDED_GREENHOUSE_BOARDS.length} top tech, AI & India-hub companies` },
+  { id: "ashby", label: "Ashby ATS", description: `Direct openings from ${EXPANDED_ASHBY_BOARDS.length} AI & high-growth startups` },
+  { id: "lever", label: "Lever ATS", description: `Direct openings from ${EXPANDED_LEVER_BOARDS.length} tech & India-hub companies` },
+  { id: "smartrecruiters", label: "SmartRecruiters", description: `Direct openings from ${SMARTRECRUITERS_BOARDS.length} global engineering employers` },
+  { id: "workable", label: "Workable", description: `Direct openings from ${WORKABLE_BOARDS.length} developer & startup teams` },
+  { id: "watchlist", label: "Company Watchlist", description: "Your saved custom careers pages & ATS boards" },
   { id: "remotive", label: "Remotive", description: "Curated remote software & engineering roles" },
   { id: "himalayas", label: "Himalayas", description: "Global & remote tech jobs with salary ranges" },
   { id: "remoteok", label: "RemoteOK", description: "Global remote dev, AI & DevOps boards" },
@@ -87,67 +102,44 @@ export type WideJobSearchResponse = {
   searchedAt: string;
 };
 
-// Verified live public ATS boards (tested HTTP 200)
-const GREENHOUSE_BOARDS: ReadonlyArray<[string, string]> = [
-  ["stripe", "Stripe"],
-  ["anthropic", "Anthropic"],
-  ["cloudflare", "Cloudflare"],
-  ["datadog", "Datadog"],
-  ["vercel", "Vercel"],
-  ["figma", "Figma"],
-  ["mongodb", "MongoDB"],
-  ["coinbase", "Coinbase"],
-  ["scaleai", "Scale AI"],
-  ["gitlab", "GitLab"],
-  ["rubrik", "Rubrik"],
-  ["elastic", "Elastic"],
-  ["airbnb", "Airbnb"],
-  ["twilio", "Twilio"],
-  ["brex", "Brex"],
-  ["intercom", "Intercom"],
-  ["fivetran", "Fivetran"],
-  ["robinhood", "Robinhood"],
-  ["discord", "Discord"],
-  ["dropbox", "Dropbox"],
-  ["inmobi", "InMobi"],
-  ["highradius", "HighRadius"],
-  ["druva", "Druva"],
-  ["nurix", "Nurix"],
-  ["groww", "Groww"],
-  ["slice", "Slice"],
-];
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const idx = nextIndex++;
+        results[idx] = await fn(items[idx]!);
+      }
+    }),
+  );
+  return results;
+}
 
-const ASHBY_BOARDS: ReadonlyArray<[string, string]> = [
-  ["openai", "OpenAI"],
-  ["linear", "Linear"],
-  ["perplexity", "Perplexity"],
-  ["baseten", "Baseten"],
-  ["modal", "Modal"],
-  ["ramp", "Ramp"],
-  ["notion", "Notion"],
-  ["supabase", "Supabase"],
-  ["elevenlabs", "ElevenLabs"],
-  ["langchain", "LangChain"],
-  ["cohere", "Cohere"],
-  ["harvey", "Harvey"],
-  ["replit", "Replit"],
-  ["posthog", "PostHog"],
-  ["vanta", "Vanta"],
-  ["resend", "Resend"],
-  ["clerk", "Clerk"],
-  ["sarvam", "Sarvam AI"],
-  ["tekion", "Tekion"],
-  ["atlan", "Atlan"],
-  ["bolna", "Bolna AI"],
-];
-
-const LEVER_BOARDS: ReadonlyArray<[string, string]> = [
-  ["palantir", "Palantir"],
-  ["meesho", "Meesho"],
-  ["zeta", "Zeta"],
-  ["cred", "CRED"],
-  ["fi", "Fi Money"],
-];
+async function fetchJsonPostSafe<T>(url: string, body: unknown, timeoutMs = 4_500): Promise<T | null> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "user-agent": "Almanac/1.9 (local career workspace)",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
 
 type RawJob = {
   channel: WideJobChannelId;
@@ -412,10 +404,11 @@ async function fetchYcStartups(): Promise<{ jobs: RawJob[]; ok: boolean }> {
   return { jobs, ok };
 }
 
-async function fetchGreenhouse(): Promise<{ jobs: RawJob[]; ok: boolean }> {
-  const cached = getCached("greenhouse");
-  if (cached) return { jobs: cached, ok: true };
-
+async function fetchGreenhouseBoard(
+  slug: string,
+  company: string,
+  channel: WideJobChannelId = "greenhouse",
+): Promise<RawJob[] | null> {
   type GhJob = {
     id: number;
     title: string;
@@ -425,46 +418,53 @@ async function fetchGreenhouse(): Promise<{ jobs: RawJob[]; ok: boolean }> {
     first_published?: string;
     departments?: Array<{ name?: string }>;
   };
+  const data = await fetchJsonSafe<{ jobs?: GhJob[] }>(
+    `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs`,
+    4_500,
+  );
+  if (!data?.jobs) return null;
+  return data.jobs
+    .filter((j) => j.title && j.absolute_url)
+    .map((j): RawJob => {
+      const loc = j.location?.name?.trim() || "Unspecified";
+      const dept = j.departments?.map((d) => d.name).filter(Boolean).join(", ") ?? "";
+      return {
+        channel,
+        title: j.title.trim(),
+        company,
+        location: loc,
+        remote: isRemoteText(`${loc} ${j.title}`),
+        salary: "",
+        postedAt: safeIsoDate(j.first_published ?? j.updated_at),
+        url: j.absolute_url,
+        description: `${j.title} at ${company} (${loc})${dept ? ` · ${dept}` : ""}. Direct opening on ${company}'s Greenhouse board.`,
+        tags: [dept, "Greenhouse"].filter(Boolean),
+      };
+    });
+}
+
+async function fetchGreenhouse(): Promise<{ jobs: RawJob[]; ok: boolean }> {
+  const cached = getCached("greenhouse");
+  if (cached) return { jobs: cached, ok: true };
 
   let okBoards = 0;
-  const results = await Promise.all(
-    GREENHOUSE_BOARDS.map(async ([slug, company]) => {
-      const data = await fetchJsonSafe<{ jobs?: GhJob[] }>(
-        `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`,
-        5_500,
-      );
-      if (!data?.jobs) return [] as RawJob[];
-      okBoards++;
-      return data.jobs
-        .filter((j) => j.title && j.absolute_url)
-        .map((j): RawJob => {
-          const loc = j.location?.name?.trim() || "Unspecified";
-          const dept = j.departments?.map((d) => d.name).filter(Boolean).join(", ") ?? "";
-          return {
-            channel: "greenhouse",
-            title: j.title.trim(),
-            company,
-            location: loc,
-            remote: isRemoteText(`${loc} ${j.title}`),
-            salary: "",
-            postedAt: safeIsoDate(j.first_published ?? j.updated_at),
-            url: j.absolute_url,
-            description: `${j.title} at ${company} (${loc})${dept ? ` · ${dept}` : ""}. Direct opening on ${company}'s Greenhouse board.`,
-            tags: [dept, "Greenhouse"].filter(Boolean),
-          };
-        });
-    }),
-  );
+  const results = await mapConcurrent(EXPANDED_GREENHOUSE_BOARDS, 12, async ([slug, company]) => {
+    const jobs = await fetchGreenhouseBoard(slug, company, "greenhouse");
+    if (!jobs) return [] as RawJob[];
+    okBoards++;
+    return jobs;
+  });
 
   const flat = results.flat();
   if (okBoards > 0) setCached("greenhouse", flat);
   return { jobs: flat, ok: okBoards > 0 };
 }
 
-async function fetchAshby(): Promise<{ jobs: RawJob[]; ok: boolean }> {
-  const cached = getCached("ashby");
-  if (cached) return { jobs: cached, ok: true };
-
+async function fetchAshbyBoard(
+  slug: string,
+  company: string,
+  channel: WideJobChannelId = "ashby",
+): Promise<RawJob[] | null> {
   type AshbyJob = {
     title?: string;
     jobUrl?: string;
@@ -476,48 +476,55 @@ async function fetchAshby(): Promise<{ jobs: RawJob[]; ok: boolean }> {
     publishedAt?: string;
     descriptionPlain?: string;
   };
+  const data = await fetchJsonSafe<{ jobs?: AshbyJob[] }>(
+    `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`,
+    4_500,
+  );
+  if (!data?.jobs) return null;
+  return data.jobs
+    .filter((j) => j.title && (j.jobUrl || j.applyUrl))
+    .map((j): RawJob => {
+      const loc = j.location?.trim() || (j.isRemote ? "Remote" : "Unspecified");
+      const plain = j.descriptionPlain?.trim()
+        ? j.descriptionPlain.trim().slice(0, 1200)
+        : `${j.title} at ${company} (${loc})${j.department ? ` · ${j.department}` : ""}. Direct opening on ${company}'s Ashby board.`;
+      return {
+        channel,
+        title: j.title!.trim(),
+        company,
+        location: loc,
+        remote: Boolean(j.isRemote) || isRemoteText(`${loc} ${j.title}`),
+        salary: "",
+        postedAt: safeIsoDate(j.publishedAt),
+        url: (j.jobUrl ?? j.applyUrl)!,
+        description: plain,
+        tags: [j.department ?? "", j.team ?? "", "Ashby"].filter(Boolean),
+      };
+    });
+}
+
+async function fetchAshby(): Promise<{ jobs: RawJob[]; ok: boolean }> {
+  const cached = getCached("ashby");
+  if (cached) return { jobs: cached, ok: true };
 
   let okBoards = 0;
-  const results = await Promise.all(
-    ASHBY_BOARDS.map(async ([slug, company]) => {
-      const data = await fetchJsonSafe<{ jobs?: AshbyJob[] }>(
-        `https://api.ashbyhq.com/posting-api/job-board/${slug}`,
-        5_500,
-      );
-      if (!data?.jobs) return [] as RawJob[];
-      okBoards++;
-      return data.jobs
-        .filter((j) => j.title && (j.jobUrl || j.applyUrl))
-        .map((j): RawJob => {
-          const loc = j.location?.trim() || (j.isRemote ? "Remote" : "Unspecified");
-          const plain = j.descriptionPlain?.trim()
-            ? j.descriptionPlain.trim().slice(0, 1200)
-            : `${j.title} at ${company} (${loc})${j.department ? ` · ${j.department}` : ""}. Direct opening on ${company}'s Ashby board.`;
-          return {
-            channel: "ashby",
-            title: j.title!.trim(),
-            company,
-            location: loc,
-            remote: Boolean(j.isRemote) || isRemoteText(`${loc} ${j.title}`),
-            salary: "",
-            postedAt: safeIsoDate(j.publishedAt),
-            url: (j.jobUrl ?? j.applyUrl)!,
-            description: plain,
-            tags: [j.department ?? "", j.team ?? "", "Ashby"].filter(Boolean),
-          };
-        });
-    }),
-  );
+  const results = await mapConcurrent(EXPANDED_ASHBY_BOARDS, 12, async ([slug, company]) => {
+    const jobs = await fetchAshbyBoard(slug, company, "ashby");
+    if (!jobs) return [] as RawJob[];
+    okBoards++;
+    return jobs;
+  });
 
   const flat = results.flat();
   if (okBoards > 0) setCached("ashby", flat);
   return { jobs: flat, ok: okBoards > 0 };
 }
 
-async function fetchLever(): Promise<{ jobs: RawJob[]; ok: boolean }> {
-  const cached = getCached("lever");
-  if (cached) return { jobs: cached, ok: true };
-
+async function fetchLeverBoard(
+  slug: string,
+  company: string,
+  channel: WideJobChannelId = "lever",
+): Promise<RawJob[] | null> {
   type LeverJob = {
     text?: string;
     hostedUrl?: string;
@@ -527,41 +534,212 @@ async function fetchLever(): Promise<{ jobs: RawJob[]; ok: boolean }> {
     descriptionPlain?: string;
     categories?: { location?: string; team?: string; department?: string };
   };
+  const data = await fetchJsonSafe<LeverJob[]>(
+    `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`,
+    4_500,
+  );
+  if (!Array.isArray(data)) return null;
+  return data
+    .filter((j) => j.text && (j.hostedUrl || j.applyUrl))
+    .map((j): RawJob => {
+      const loc = j.categories?.location?.trim() || "Unspecified";
+      const remote = j.workplaceType === "remote" || isRemoteText(`${loc} ${j.text}`);
+      return {
+        channel,
+        title: j.text!.trim(),
+        company,
+        location: loc,
+        remote,
+        salary: "",
+        postedAt: safeIsoDate(j.createdAt),
+        url: (j.hostedUrl ?? j.applyUrl)!,
+        description: j.descriptionPlain?.trim().slice(0, 1200) || `${j.text} at ${company} (${loc}).`,
+        tags: [j.categories?.department ?? "", j.categories?.team ?? "", "Lever"].filter(Boolean),
+      };
+    });
+}
+
+async function fetchLever(): Promise<{ jobs: RawJob[]; ok: boolean }> {
+  const cached = getCached("lever");
+  if (cached) return { jobs: cached, ok: true };
 
   let okBoards = 0;
-  const results = await Promise.all(
-    LEVER_BOARDS.map(async ([slug, company]) => {
-      const data = await fetchJsonSafe<LeverJob[]>(
-        `https://api.lever.co/v0/postings/${slug}?mode=json`,
-        6_000,
-      );
-      if (!Array.isArray(data)) return [] as RawJob[];
-      okBoards++;
-      return data
-        .filter((j) => j.text && (j.hostedUrl || j.applyUrl))
-        .map((j): RawJob => {
-          const loc = j.categories?.location?.trim() || "Unspecified";
-          const remote =
-            j.workplaceType === "remote" || isRemoteText(`${loc} ${j.text}`);
-          return {
-            channel: "lever",
-            title: j.text!.trim(),
-            company,
-            location: loc,
-            remote,
-            salary: "",
-            postedAt: safeIsoDate(j.createdAt),
-            url: (j.hostedUrl ?? j.applyUrl)!,
-            description: j.descriptionPlain?.trim().slice(0, 1200) || `${j.text} at ${company} (${loc}).`,
-            tags: [j.categories?.department ?? "", j.categories?.team ?? "", "Lever"].filter(Boolean),
-          };
-        });
-    }),
-  );
+  const results = await mapConcurrent(EXPANDED_LEVER_BOARDS, 12, async ([slug, company]) => {
+    const jobs = await fetchLeverBoard(slug, company, "lever");
+    if (!jobs) return [] as RawJob[];
+    okBoards++;
+    return jobs;
+  });
 
   const flat = results.flat();
   if (okBoards > 0) setCached("lever", flat);
   return { jobs: flat, ok: okBoards > 0 };
+}
+
+async function fetchSmartRecruitersBoard(
+  slug: string,
+  company: string,
+  channel: WideJobChannelId = "smartrecruiters",
+): Promise<RawJob[] | null> {
+  type SrPosting = {
+    id?: string;
+    name?: string;
+    releasedDate?: string;
+    location?: { city?: string; region?: string; country?: string; remote?: boolean };
+    department?: { label?: string };
+    ref?: string;
+  };
+  const data = await fetchJsonSafe<{ content?: SrPosting[] }>(
+    `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(slug)}/postings?limit=25`,
+    4_500,
+  );
+  if (!Array.isArray(data?.content)) return null;
+  return data.content
+    .filter((j) => j.name && j.id)
+    .map((j): RawJob => {
+      const loc = [j.location?.city, j.location?.region, j.location?.country].filter(Boolean).join(", ") || "Unspecified";
+      const remote = Boolean(j.location?.remote) || isRemoteText(`${loc} ${j.name}`);
+      const dept = j.department?.label?.trim() ?? "";
+      return {
+        channel,
+        title: j.name!.trim(),
+        company,
+        location: remote && !/remote/i.test(loc) ? `${loc} · Remote` : loc,
+        remote,
+        salary: "",
+        postedAt: safeIsoDate(j.releasedDate),
+        url: `https://jobs.smartrecruiters.com/${encodeURIComponent(slug)}/${encodeURIComponent(j.id!)}`,
+        description: `${j.name} at ${company} (${loc})${dept ? ` · ${dept}` : ""}. Direct opening on SmartRecruiters.`,
+        tags: [dept, "SmartRecruiters"].filter(Boolean),
+      };
+    });
+}
+
+async function fetchSmartRecruiters(): Promise<{ jobs: RawJob[]; ok: boolean }> {
+  const cached = getCached("smartrecruiters");
+  if (cached) return { jobs: cached, ok: true };
+
+  let okBoards = 0;
+  const results = await mapConcurrent(SMARTRECRUITERS_BOARDS, 12, async ([slug, company]) => {
+    const jobs = await fetchSmartRecruitersBoard(slug, company, "smartrecruiters");
+    if (!jobs) return [] as RawJob[];
+    okBoards++;
+    return jobs;
+  });
+
+  const flat = results.flat();
+  if (okBoards > 0) setCached("smartrecruiters", flat);
+  return { jobs: flat, ok: okBoards > 0 };
+}
+
+async function fetchWorkableBoard(
+  slug: string,
+  company: string,
+  channel: WideJobChannelId = "workable",
+): Promise<RawJob[] | null> {
+  type WkJob = {
+    shortcode?: string;
+    title?: string;
+    remote?: boolean;
+    city?: string;
+    state?: string;
+    country?: string;
+    department?: string[];
+    published?: string;
+  };
+  const data = await fetchJsonPostSafe<{ results?: WkJob[] }>(
+    `https://apply.workable.com/api/v3/accounts/${encodeURIComponent(slug)}/jobs`,
+    { query: "", location: [], department: [], worktype: [], remote: [] },
+    4_500,
+  );
+  if (!Array.isArray(data?.results)) return null;
+  return data.results
+    .filter((j) => j.title && j.shortcode)
+    .map((j): RawJob => {
+      const loc = [j.city, j.state, j.country].filter(Boolean).join(", ") || (j.remote ? "Remote" : "Unspecified");
+      const remote = Boolean(j.remote) || isRemoteText(`${loc} ${j.title}`);
+      const dept = Array.isArray(j.department) ? j.department.filter(Boolean).join(", ") : "";
+      return {
+        channel,
+        title: j.title!.trim(),
+        company,
+        location: remote && !/remote/i.test(loc) ? `${loc} · Remote` : loc,
+        remote,
+        salary: "",
+        postedAt: safeIsoDate(j.published),
+        url: `https://apply.workable.com/${encodeURIComponent(slug)}/j/${encodeURIComponent(j.shortcode!)}/`,
+        description: `${j.title} at ${company} (${loc})${dept ? ` · ${dept}` : ""}. Direct opening on Workable.`,
+        tags: [dept, "Workable"].filter(Boolean),
+      };
+    });
+}
+
+async function fetchWorkable(): Promise<{ jobs: RawJob[]; ok: boolean }> {
+  const cached = getCached("workable");
+  if (cached) return { jobs: cached, ok: true };
+
+  let okBoards = 0;
+  const results = await mapConcurrent(WORKABLE_BOARDS, 12, async ([slug, company]) => {
+    const jobs = await fetchWorkableBoard(slug, company, "workable");
+    if (!jobs) return [] as RawJob[];
+    okBoards++;
+    return jobs;
+  });
+
+  const flat = results.flat();
+  if (okBoards > 0) setCached("workable", flat);
+  return { jobs: flat, ok: okBoards > 0 };
+}
+
+async function fetchWatchlistJobs(): Promise<{ jobs: RawJob[]; ok: boolean }> {
+  const items = await loadWatchlist();
+  if (items.length === 0) return { jobs: [], ok: true };
+
+  let okCount = 0;
+  const results = await mapConcurrent(items, 12, async (entry): Promise<RawJob[]> => {
+    if (entry.ats === "greenhouse") {
+      const res = await fetchGreenhouseBoard(entry.slug, entry.company, "watchlist");
+      if (res) { okCount++; return res; }
+      return [];
+    }
+    if (entry.ats === "ashby") {
+      const res = await fetchAshbyBoard(entry.slug, entry.company, "watchlist");
+      if (res) { okCount++; return res; }
+      return [];
+    }
+    if (entry.ats === "lever") {
+      const res = await fetchLeverBoard(entry.slug, entry.company, "watchlist");
+      if (res) { okCount++; return res; }
+      return [];
+    }
+    if (entry.ats === "smartrecruiters") {
+      const res = await fetchSmartRecruitersBoard(entry.slug, entry.company, "watchlist");
+      if (res) { okCount++; return res; }
+      return [];
+    }
+    if (entry.ats === "workable") {
+      const res = await fetchWorkableBoard(entry.slug, entry.company, "watchlist");
+      if (res) { okCount++; return res; }
+      return [];
+    }
+    const html = await fetchTextSafe(entry.url, 4_500);
+    if (!html) return [];
+    okCount++;
+    return extractCareersPageJobs(html, entry.url, entry.company).map((job) => ({
+      channel: "watchlist",
+      title: job.title,
+      company: job.company,
+      location: job.location,
+      remote: job.remote,
+      salary: "",
+      postedAt: job.postedAt,
+      url: job.url,
+      description: job.description,
+      tags: ["Watchlist", "Careers"],
+    }));
+  });
+
+  return { jobs: results.flat(), ok: okCount > 0 };
 }
 
 async function fetchRemotive(query: string): Promise<{ jobs: RawJob[]; ok: boolean }> {
@@ -879,11 +1057,16 @@ async function fetchHnHiring(query: string): Promise<{ jobs: RawJob[]; ok: boole
 async function fetchLocalXBookmarks(): Promise<{ jobs: RawJob[]; ok: boolean }> {
   try {
     const rows = await prisma.xBookmark.findMany({
-      where: { category: "job", status: { not: BookmarkStatus.DONE } },
+      where: { status: { not: BookmarkStatus.DONE } },
       orderBy: [{ bookmarkedAt: "desc" }, { createdAt: "desc" }],
-      take: 30,
+      take: 120,
     });
-    const jobs: RawJob[] = rows.map((b) => ({
+    const hiringKwRe = /\b(hiring|we're hiring|looking for|open role|dm me|send.*resume|apply)\b/i;
+    const emailOrLinkRe = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|https?:\/\/\S+)/i;
+    const filtered = rows
+      .filter((b) => b.category === "job" || (hiringKwRe.test(b.text) && emailOrLinkRe.test(b.text)))
+      .slice(0, 40);
+    const jobs: RawJob[] = filtered.map((b) => ({
       channel: "x_bookmarks",
       title: (b.summary || b.text).replace(/https?:\/\/\S+/g, "").trim().slice(0, 95) || "Hiring post from X",
       company: b.authorName || b.authorHandle || "X Lead",
@@ -1118,6 +1301,9 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
     greenhouse: () => fetchGreenhouse(),
     ashby: () => fetchAshby(),
     lever: () => fetchLever(),
+    smartrecruiters: () => fetchSmartRecruiters(),
+    workable: () => fetchWorkable(),
+    watchlist: () => fetchWatchlistJobs(),
     remotive: () => fetchRemotive(query),
     himalayas: () => fetchHimalayas(),
     remoteok: () => fetchRemoteOk(),

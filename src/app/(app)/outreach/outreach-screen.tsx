@@ -32,6 +32,7 @@ import { checkInbox } from "@/lib/google/actions";
 import type { BookmarkHiringLead, LeadContactEntry } from "@/lib/outreach/bookmark-leads";
 import type { SyncRangeInput } from "@/lib/sync-range";
 
+import { DripQueuePanel } from "./drip-queue-panel";
 import { sendColdEmailFollowUpAction } from "./founder-actions";
 import { FounderRadarPanel, type FounderDraftSeed } from "./founder-radar-panel";
 
@@ -160,7 +161,7 @@ export function OutreachScreen({
   const router = useRouter();
   const [busy, startBusy] = useTransition();
   const [drafting, startDrafting] = useTransition();
-  const [section, setSection] = useState<"radar" | "bookmarks" | "tracker">("radar");
+  const [section, setSection] = useState<"radar" | "drip" | "bookmarks" | "tracker">("radar");
   const [syncRange, setSyncRange] = useState<SyncRangeInput>({ preset: "14d" });
   const [leadFilter, setLeadFilter] = useState<LeadFilter>("pending");
   const [leadQuery, setLeadQuery] = useState("");
@@ -519,6 +520,7 @@ export function OutreachScreen({
           {(
             [
               { id: "radar", label: "Founder Radar · Backdoor" },
+              { id: "drip", label: "Auto Drip Queue" },
               { id: "bookmarks", label: `X Hiring Leads (${leads.length})` },
               { id: "tracker", label: `Outreach Tracker (${records.length})` },
             ] as const
@@ -548,6 +550,9 @@ export function OutreachScreen({
             onOpenComposer={openFounderComposer}
           />
         )}
+
+        {/* ─── 1b. Automated 30–50/day Tailored Cold Outreach Drip Queue ─── */}
+        {section === "drip" && <DripQueuePanel />}
 
         {/* ─── 2. Hiring leads auto-extracted from X Bookmarks ─── */}
         {section === "bookmarks" && (
@@ -819,7 +824,13 @@ export function OutreachScreen({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_BADGE[item.status]}`}>{item.status}</span>
+                        {item.notes.startsWith("[BOUNCED]") ? (
+                          <span className="rounded-full border border-red-500/35 bg-red-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                            Bounced
+                          </span>
+                        ) : (
+                          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_BADGE[item.status]}`}>{item.status}</span>
+                        )}
                         <span className="text-control font-medium">
                           {item.toName ? `${item.toName} <${item.toEmail}>` : item.toEmail}
                         </span>

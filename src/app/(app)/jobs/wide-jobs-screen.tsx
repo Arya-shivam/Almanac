@@ -21,6 +21,7 @@ import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { PAGE_CONTAINER_CLASS, PageHeader } from "@/components/page-header";
 import { toastResult } from "@/components/toast";
 import { Input } from "@/components/ui/input";
+import type { WatchlistCompany } from "@/lib/job-search/ats-directory";
 import type {
   WideJobChannelId,
   WideJobResult,
@@ -29,7 +30,14 @@ import type {
 } from "@/lib/job-search/wide-search";
 import { cx } from "@/utils/cx";
 
-import { dismissWideJobAction, runWideJobSearchAction, saveWideJobToPipelineAction } from "./wide-actions";
+import {
+  addWatchlistCompanyAction,
+  dismissWideJobAction,
+  listWatchlistAction,
+  removeWatchlistCompanyAction,
+  runWideJobSearchAction,
+  saveWideJobToPipelineAction,
+} from "./wide-actions";
 
 const TIMEFRAME_OPTIONS: ReadonlyArray<{ value: WideTimeframe; label: string }> = [
   { value: "24h", label: "Past 24 hours" },
@@ -53,6 +61,9 @@ const CHANNEL_COLOR: Record<WideJobChannelId, ChipColor> = {
   greenhouse: "lime",
   ashby: "purple",
   lever: "cyan",
+  smartrecruiters: "blue",
+  workable: "purple",
+  watchlist: "lime",
   remotive: "blue",
   himalayas: "blue",
   remoteok: "orange",
@@ -104,6 +115,14 @@ function externalBoardLinks(query: string, location: string, timeframe: WideTime
       label: "YC Jobs",
       href: `https://www.workatastartup.com/jobs?query=${q}`,
     },
+    {
+      label: "X Live Hiring",
+      href: `https://x.com/search?q=(%22hiring%22%20OR%20%22looking%20for%22)%20(${q})%20(%22email%22%20OR%20%22DM%22)&f=live`,
+    },
+    {
+      label: "LinkedIn Hiring Posts",
+      href: `https://www.linkedin.com/search/results/content/?keywords=${q}%20hiring%20email&datePosted=%22past-week%22&sortBy=%22date_posted%22`,
+    },
   ];
 }
 
@@ -134,6 +153,51 @@ export function WideJobsScreen({
   const [dismissedIds, setDismissedIds] = useState<Record<string, boolean>>({});
   const [searching, startSearching] = useTransition();
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [watchlistOpen, setWatchlistOpen] = useState(false);
+  const [watchlist, setWatchlist] = useState<WatchlistCompany[]>([]);
+  const [watchlistUrl, setWatchlistUrl] = useState("");
+  const [watchlistCompany, setWatchlistCompany] = useState("");
+  const [watchlistBusy, setWatchlistBusy] = useState(false);
+
+  const loadWatchlistItems = async () => {
+    const res = await listWatchlistAction({});
+    if (res.ok) setWatchlist(res.data.items);
+  };
+
+  useEffect(() => {
+    void loadWatchlistItems();
+  }, []);
+
+  const handleAddWatchlist = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!watchlistUrl.trim() || watchlistBusy) return;
+    setWatchlistBusy(true);
+    try {
+      const res = toastResult(
+        await addWatchlistCompanyAction({
+          url: watchlistUrl.trim(),
+          company: watchlistCompany.trim() || undefined,
+        }),
+      );
+      if (res.ok) {
+        setWatchlist(res.data.items);
+        setWatchlistUrl("");
+        setWatchlistCompany("");
+      }
+    } finally {
+      setWatchlistBusy(false);
+    }
+  };
+
+  const handleRemoveWatchlist = async (id: string) => {
+    setWatchlistBusy(true);
+    try {
+      const res = toastResult(await removeWatchlistCompanyAction({ id }));
+      if (res.ok) setWatchlist(res.data.items);
+    } finally {
+      setWatchlistBusy(false);
+    }
+  };
 
   const runSearch = (overrides?: {
     query?: string;
@@ -220,7 +284,7 @@ export function WideJobsScreen({
   return (
     <PageHeader
       title="Find jobs"
-      description="Wide zero-key search across YC actively hiring startups, 50+ direct company ATS boards (Greenhouse, Ashby, Lever), global remote boards, Hacker News Hiring, and your X bookmarks — ranked by fit to your profile."
+      description="Wide zero-key search across YC startups, 140+ direct company ATS boards (Greenhouse, Ashby, Lever, SmartRecruiters, Workable), your Watchlist, remote boards, HN Hiring, and X bookmarks — ranked by fit to your profile."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {hasMonidOption && (
@@ -348,6 +412,99 @@ export function WideJobsScreen({
         </form>
 
         {/* Live Channel Filter Strip */}
+        <section className="neu-tray flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setWatchlistOpen((v) => !v)}
+              className="inline-flex items-center gap-2 text-body-2-semibold text-text-primary hover:text-text-accent"
+            >
+              <span>Company Watchlist (Careers &amp; ATS)</span>
+              <Chip variant="caption" color="soft">
+                {watchlist.length}
+              </Chip>
+              <span className="text-caption-1-regular text-text-tertiary">
+                {watchlistOpen ? "Hide" : "Manage"}
+              </span>
+            </button>
+            {watchlist.length > 0 && !watchlistOpen && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {watchlist.slice(0, 5).map((item) => (
+                  <Chip key={item.id} variant="caption" color="lime">
+                    {item.company} · {item.ats}
+                  </Chip>
+                ))}
+                {watchlist.length > 5 && (
+                  <span className="text-caption-1-regular text-text-tertiary">
+                    +{watchlist.length - 5} more
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+          {watchlistOpen && (
+            <div className="flex flex-col gap-3 border-t border-separator-border/70 pt-3">
+              <form
+                onSubmit={(e) => void handleAddWatchlist(e)}
+                className="grid gap-2 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]"
+              >
+                <Input
+                  value={watchlistUrl}
+                  onChange={(e) => setWatchlistUrl(e.target.value)}
+                  placeholder="Paste Greenhouse, Ashby, Lever, SmartRecruiters, Workable, or careers URL"
+                />
+                <Input
+                  value={watchlistCompany}
+                  onChange={(e) => setWatchlistCompany(e.target.value)}
+                  placeholder="Company name (optional)"
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiAddLine}
+                  disabled={watchlistBusy || !watchlistUrl.trim()}
+                >
+                  Add company
+                </Button>
+              </form>
+              {watchlist.length === 0 ? (
+                <p className="text-caption-1-regular text-text-secondary">
+                  Paste any company careers or ATS board URL above. Almanac auto-detects the ATS and checks it on every search.
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-2">
+                  {watchlist.map((item) => (
+                    <li
+                      key={item.id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border-button-default bg-background-primary-default px-3 py-1 text-caption-1-medium text-text-primary"
+                    >
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-text-accent hover:underline"
+                      >
+                        {item.company}
+                      </a>
+                      <span className="text-text-tertiary">· {item.ats}</span>
+                      <button
+                        type="button"
+                        disabled={watchlistBusy}
+                        onClick={() => void handleRemoveWatchlist(item.id)}
+                        aria-label={`Remove ${item.company} from watchlist`}
+                        className="grid size-4 place-items-center rounded-full text-text-tertiary hover:bg-background-secondary-default hover:text-text-primary"
+                      >
+                        <RiCloseLine className="size-3.5" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+
         {data && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -394,10 +551,10 @@ export function WideJobsScreen({
           <div className="neu-tray flex flex-col items-center justify-center gap-2 rounded-2xl border border-separator-border bg-background-secondary-default px-6 py-14 text-center">
             <RiGlobalLine className="size-6 animate-pulse text-text-accent" aria-hidden />
             <p className="text-body-semibold text-text-primary">
-              Scanning 50+ live company ATS boards &amp; remote job feeds…
+              Scanning 140+ live company ATS boards, Watchlist &amp; remote feeds…
             </p>
             <p className="text-body-2-regular text-text-secondary">
-              Pulling Greenhouse, Ashby, Lever, Remotive, Himalayas, RemoteOK, Jobicy, Arbeitnow, WWR &amp; HN Hiring.
+              Pulling YC, Greenhouse, Ashby, Lever, SmartRecruiters, Workable, Watchlist, Remotive, Himalayas, RemoteOK, Jobicy, Arbeitnow, WWR, HN &amp; X Bookmarks.
             </p>
           </div>
         ) : visibleResults.length === 0 ? (

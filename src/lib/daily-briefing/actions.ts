@@ -17,7 +17,7 @@ import { GoogleError } from "@/lib/google/errors";
 import { sendColdEmail } from "@/lib/google/send";
 import { normalizeDomain } from "@/lib/learning/chrome-history";
 import { syncLearningHistory } from "@/lib/learning/sync";
-import { COLD_EMAIL_FORMAT_SYSTEM_PROMPT, outreachLinksForPrompt } from "@/lib/outreach/email-format";
+import { COLD_EMAIL_FORMAT_SYSTEM_PROMPT, outreachLinksForPrompt, pickBestComplexProject } from "@/lib/outreach/email-format";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { applySecretChange, GITHUB_CLIENT_SECRET, secretState, X_COOKIE_AUTH_TOKEN, X_COOKIE_CT0 } from "@/lib/secrets";
@@ -384,8 +384,14 @@ export const draftColdEmailAiAction = action(
     if (!(await isAiConfigured())) {
       throw new ActionError("Configure an AI provider in Settings → AI provider first.");
     }
-    const [provider, profile] = await Promise.all([getAiProvider(), loadProfile()]);
-    const linksBlock = outreachLinksForPrompt(profile);
+    const [provider, profile, ghAccount] = await Promise.all([
+      getAiProvider(),
+      loadProfile(),
+      prisma.gitHubAccount.findFirst({ orderBy: { createdAt: "asc" }, select: { username: true } }).catch(() => null),
+    ]);
+    const githubUrl = ghAccount?.username ? `https://github.com/${ghAccount.username}` : "";
+    const linksBlock = outreachLinksForPrompt(profile, { githubUrl });
+    const bestProject = pickBestComplexProject(profile, [company, role, context].filter(Boolean).join(" "));
     const answer = await provider.complete({
       system: COLD_EMAIL_FORMAT_SYSTEM_PROMPT,
       messages: [
@@ -395,6 +401,8 @@ export const draftColdEmailAiAction = action(
             `Recipient: ${toName || "Hiring team"}`,
             company && `Company: ${company}`,
             role && `Target role: ${role}`,
+            bestProject &&
+              `Recommended flagship complex build to highlight first: ${bestProject.name}${bestProject.link ? ` (${bestProject.link})` : ""} — ${bestProject.summary}`,
             context && `Job / Lead context (check for any details requested):\n${context}`,
             `Candidate profile:\n${profileForPrompt(profile)}`,
             linksBlock && `Candidate verified links (use only these URLs, never invent others):\n${linksBlock}`,

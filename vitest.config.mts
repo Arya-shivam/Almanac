@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
 
@@ -9,8 +10,9 @@ export default defineConfig({
     alias: {
       // `server-only` throws outside a React Server Components bundle, which
       // tests aren't. Next.js still enforces it in the app.
-      "server-only": new URL("./src/test/empty-module.ts", import.meta.url)
-        .pathname,
+      "server-only": fileURLToPath(
+        new URL("./src/test/empty-module.ts", import.meta.url),
+      ),
     },
   },
   test: {

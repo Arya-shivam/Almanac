@@ -4,8 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { ApplicationOrigin, ApplicationStatus } from "@/generated/prisma/enums";
-import { action } from "@/lib/action";
+import { action, ActionError } from "@/lib/action";
 import { addDismissedKeys } from "@/lib/dismissed-cards";
+import {
+  addWatchlistCompany,
+  loadWatchlist,
+  removeWatchlistCompany,
+} from "@/lib/job-search/ats-directory";
 import {
   runWideJobSearch,
   WIDE_JOB_CHANNELS,
@@ -82,5 +87,40 @@ export const dismissWideJobAction = action(
     await addDismissedKeys("jobs", [normUrl]);
     toast("Job hidden from future searches.");
     return { dismissed: true };
+  },
+);
+
+export const listWatchlistAction = action(z.object({}).optional(), async () => {
+  return { items: await loadWatchlist() };
+});
+
+export const addWatchlistCompanyAction = action(
+  z.object({
+    url: z.string().trim().min(3, "Paste a careers or ATS board URL.").max(500),
+    company: z.string().trim().max(120).optional(),
+  }),
+  async ({ url, company }, { toast }) => {
+    try {
+      const result = await addWatchlistCompany({ url, company });
+      revalidatePath("/jobs");
+      toast(
+        result.duplicate
+          ? `${result.item.company} is already on your Watchlist.`
+          : `Added ${result.item.company} (${result.item.ats}) to Watchlist.`,
+      );
+      return result;
+    } catch (error) {
+      throw new ActionError(error instanceof Error ? error.message : "Could not add company URL.");
+    }
+  },
+);
+
+export const removeWatchlistCompanyAction = action(
+  z.object({ id: z.string().min(1).max(100) }),
+  async ({ id }, { toast }) => {
+    const items = await removeWatchlistCompany(id);
+    revalidatePath("/jobs");
+    toast("Removed company from Watchlist.");
+    return { items };
   },
 );

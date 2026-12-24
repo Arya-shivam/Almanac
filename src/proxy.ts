@@ -8,6 +8,8 @@ import { PRINT_TOKEN_HEADER, verifyPrintToken } from "@/lib/pdf/print-token";
 
 /** The Claude connector's endpoint, its sign-in and the metadata that points to them. */
 const CONNECTOR_PATHS = /^\/(?:api\/(?:mcp|oauth)(?:\/|$)|\.well-known\/oauth-(?:authorization-server|protected-resource)(?:\/|$))/;
+/** Local Chrome extension companion endpoints (guarded by 256-bit bearer token + strict CORS). */
+const EXTENSION_PATHS = /^\/api\/extension(?:\/|$)/;
 
 /**
  * Sends signed-out visitors to /login before a page renders (PRD AUTH-1),
@@ -22,6 +24,7 @@ export async function proxy(request: NextRequest) {
   // The Claude connector (#221) brings its own credentials, an OAuth token,
   // which its routes check; they answer 404 while it's off.
   if (CONNECTOR_PATHS.test(pathname)) return NextResponse.next();
+  if (EXTENSION_PATHS.test(pathname)) return NextResponse.next();
   // Desktop launch handshake (ADR-005): verifies a one-time cryptographic token
   // from the Tauri shell itself and answers 404 outside desktop mode.
   if (pathname === "/api/desktop/session") return NextResponse.next();

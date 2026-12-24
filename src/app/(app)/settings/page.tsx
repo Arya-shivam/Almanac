@@ -14,6 +14,7 @@ import { formatShortDate } from "@/lib/dates";
 import { isDesktopMode } from "@/lib/desktop-bootstrap";
 import { hasDesktopXAuthBridge } from "@/lib/desktop-x-auth";
 import { env } from "@/lib/env";
+import { getOrCreateExtensionToken } from "@/lib/extension-auth";
 import { defaultFieldTheoryPath } from "@/lib/bookmarks/sync";
 import { githubDeviceClientId } from "@/lib/github/device";
 import { githubRedirectUri, loadGitHubClientConfig } from "@/lib/github/oauth";
@@ -39,6 +40,7 @@ import { GitHubSection } from "./github-section";
 import { GoogleSection } from "./google-section";
 import { GoogleNotice } from "./google-notice";
 import { JevSection } from "./jev-section";
+import { ExtensionSection } from "./extension-section";
 import { JobSearchSection } from "./job-search-section";
 import { AboutSection, type AboutFacts, type UsagePingView } from "./about-section";
 import { ConnectorSection } from "./connector-section";
@@ -77,7 +79,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           <AiBehaviour initial={{ creativity: settings.creativity, strict: settings.strict, showDiff: settings.showDiff }} />
         </>
       ) : section === "jobs" ? (
-        <JobSearchSection initial={jobSearchView(await loadJobSearchConfig())} />
+        <>
+          <JobSearchSection initial={jobSearchView(await loadJobSearchConfig())} />
+          <ExtensionSection
+            apiUrl={isDesktopMode() ? "http://127.0.0.1:34821" : await requestOrigin()}
+            initialToken={await getOrCreateExtensionToken()}
+            extensionPath={`${process.cwd()}\\extensions\\almanac-autofill`}
+          />
+        </>
       ) : section === "google" ? (
         <>
           <GoogleNotice outcome={typeof params.google === "string" ? params.google : null} />

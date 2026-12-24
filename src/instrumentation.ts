@@ -38,6 +38,10 @@ export async function register() {
     const { startAutomationSchedule } = await import("@/lib/automation/schedule");
     startAutomationSchedule();
 
+    // 60-second human-paced cold outreach drip queue scheduler (disabled until user clicks Start Drip).
+    const { startDripSchedule } = await import("@/lib/outreach/drip-engine");
+    startDripSchedule();
+
     // DOSSIER_JOBS_SOURCE=arbeitsagentur: the log says what that choice means (#223).
     const { arbeitsagenturStartupNotice, loadJobSearchConfig } = await import("@/lib/job-search/config");
     try {
