@@ -30,6 +30,7 @@ import type {
   FounderRadarLead,
   FounderRadarSource,
 } from "@/lib/outreach/founder-radar";
+import { coldEmailTemplate } from "@/lib/outreach/email-format";
 import type { MonidFounderProfile, MonidFounderQuote } from "@/lib/outreach/monid-enrichment";
 
 import {
@@ -87,29 +88,23 @@ type EnrichmentState = {
   notes: string[];
 };
 
-function buildBackdoorSeed(lead: FounderRadarLead, contact?: DiscoveredContact, founderOverride?: string): FounderDraftSeed {
+function buildBackdoorSeed(
+  lead: FounderRadarLead,
+  signature: string,
+  contact?: DiscoveredContact,
+  founderOverride?: string,
+): FounderDraftSeed {
   const toName = contact?.name || founderOverride || lead.founderName || "";
-  const firstName = toName.trim().split(/\s+/)[0] || "";
-  const greeting = firstName ? `Hi ${firstName},` : `Hi ${lead.company} team,`;
-  const proofBullet = lead.proofOfWork
-    ? `- ${lead.proofOfWork}`
-    : "- Building production full-stack & AI systems that line up with what you're shipping.";
-  const subject = lead.stage.startsWith("YC")
-    ? `Application: Founding / Software Engineer (${lead.stage}) – ${lead.company}`
-    : `Application: Founding / Software Engineer – ${lead.company}`;
-  const stackLine =
-    lead.matchedSkills.length > 0 ? `Stack overlap: ${lead.matchedSkills.join(", ")}.` : "";
-  const body = [
-    greeting,
-    "",
-    `TL;DR: Saw ${lead.hook.replace(/\.$/, "")}. I build production software and AI systems that line up closely with what ${lead.company} is working on.`,
-    "",
-    "What I'm building now",
-    proofBullet,
-    ...(stackLine ? ["", stackLine] : []),
-    "",
-    "Resume attached. Happy to jump on a quick call whenever convenient.",
-  ].join("\n");
+  const role = "Founding / Software Engineer";
+  const body = coldEmailTemplate({
+    toName,
+    company: lead.company,
+    role,
+    signature,
+    note: lead.sourceUrl ? `I came across you here: ${lead.sourceUrl}` : "",
+    build: lead.proofOfWork ? `Something I built that lines up with it: ${lead.proofOfWork}` : "",
+    skills: lead.matchedSkills,
+  });
 
   const context = [
     `Trigger / Hook: ${lead.hook}`,
@@ -126,20 +121,23 @@ function buildBackdoorSeed(lead: FounderRadarLead, contact?: DiscoveredContact, 
     toEmail: contact?.email ?? "",
     toName,
     company: lead.company,
-    role: "Founding / Software Engineer",
+    role,
     context,
-    subject,
+    subject: `Engineering at ${lead.company}`,
     body,
   };
 }
 
 export function FounderRadarPanel({
   monidConfigured,
+  signature,
   sentCompanies,
   sentEmails,
   onOpenComposer,
 }: {
   monidConfigured: boolean;
+  /** The sign-off for the starter email. */
+  signature: string;
   sentCompanies?: ReadonlySet<string>;
   sentEmails?: ReadonlySet<string>;
   onOpenComposer: (seed: FounderDraftSeed) => void;
@@ -704,7 +702,7 @@ export function FounderRadarPanel({
                               <button
                                 key={contact.email}
                                 type="button"
-                                onClick={() => onOpenComposer(buildBackdoorSeed(lead, contact, founderName))}
+                                onClick={() => onOpenComposer(buildBackdoorSeed(lead, signature, contact, founderName))}
                                 title={`Draft Backdoor email to ${contact.email} (${contact.source})`}
                                 className={cn(
                                   "inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-[11px] font-medium transition-colors hover:brightness-95",
@@ -788,7 +786,7 @@ export function FounderRadarPanel({
                   {isSentDone ? (
                     <button
                       type="button"
-                      onClick={() => onOpenComposer(buildBackdoorSeed(lead, allContacts[0], founderName))}
+                      onClick={() => onOpenComposer(buildBackdoorSeed(lead, signature, allContacts[0], founderName))}
                       title="Email sent. Click to send a follow-up."
                       className="inline-flex items-center gap-1.5 rounded-control border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300"
                     >
@@ -800,7 +798,7 @@ export function FounderRadarPanel({
                       type="button"
                       variant="primary"
                       size="sm"
-                      onClick={() => onOpenComposer(buildBackdoorSeed(lead, allContacts[0], founderName))}
+                      onClick={() => onOpenComposer(buildBackdoorSeed(lead, signature, allContacts[0], founderName))}
                     >
                       <Sparkles size={12} className="mr-1.5" aria-hidden="true" />
                       Draft email

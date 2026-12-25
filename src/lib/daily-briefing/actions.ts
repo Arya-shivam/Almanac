@@ -17,7 +17,14 @@ import { GoogleError } from "@/lib/google/errors";
 import { sendColdEmail } from "@/lib/google/send";
 import { normalizeDomain } from "@/lib/learning/chrome-history";
 import { syncLearningHistory } from "@/lib/learning/sync";
-import { COLD_EMAIL_FORMAT_SYSTEM_PROMPT, outreachLinksForPrompt, pickBestComplexProject } from "@/lib/outreach/email-format";
+import { loadOutreachLinkExtras } from "@/lib/outreach/drip-engine";
+import {
+  COLD_EMAIL_FORMAT_SYSTEM_PROMPT,
+  outreachLinksForPrompt,
+  outreachSignature,
+  pickBestComplexProject,
+  withSignature,
+} from "@/lib/outreach/email-format";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { applySecretChange, GITHUB_CLIENT_SECRET, secretState, X_COOKIE_AUTH_TOKEN, X_COOKIE_CT0 } from "@/lib/secrets";
@@ -384,13 +391,9 @@ export const draftColdEmailAiAction = action(
     if (!(await isAiConfigured())) {
       throw new ActionError("Configure an AI provider in Settings → AI provider first.");
     }
-    const [provider, profile, ghAccount] = await Promise.all([
-      getAiProvider(),
-      loadProfile(),
-      prisma.gitHubAccount.findFirst({ orderBy: { createdAt: "asc" }, select: { username: true } }).catch(() => null),
-    ]);
-    const githubUrl = ghAccount?.username ? `https://github.com/${ghAccount.username}` : "";
-    const linksBlock = outreachLinksForPrompt(profile, { githubUrl });
+    const [provider, profile] = await Promise.all([getAiProvider(), loadProfile()]);
+    const linkExtras = await loadOutreachLinkExtras(profile);
+    const linksBlock = outreachLinksForPrompt(profile, linkExtras);
     const bestProject = pickBestComplexProject(profile, [company, role, context].filter(Boolean).join(" "));
     const answer = await provider.complete({
       system: COLD_EMAIL_FORMAT_SYSTEM_PROMPT,
@@ -416,7 +419,7 @@ export const draftColdEmailAiAction = action(
       creativity: "BALANCED",
       effort: "low",
     });
-    return { subject: answer.subject.trim(), body: answer.body.trim() };
+    return { subject: answer.subject.trim(), body: withSignature(answer.body, outreachSignature(profile, linkExtras)) };
   },
 );
 

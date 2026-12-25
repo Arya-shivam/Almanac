@@ -30,6 +30,7 @@ import {
 } from "@/lib/daily-briefing/actions";
 import { checkInbox } from "@/lib/google/actions";
 import type { BookmarkHiringLead, LeadContactEntry } from "@/lib/outreach/bookmark-leads";
+import { coldEmailTemplate } from "@/lib/outreach/email-format";
 import type { SyncRangeInput } from "@/lib/sync-range";
 
 import { DripQueuePanel } from "./drip-queue-panel";
@@ -103,10 +104,8 @@ function defaultSubjectForEntry(company: string, role: string): string {
   return "";
 }
 
-function defaultBodyForEntry(company: string, role: string, sourceUrl: string, toName: string): string {
-  const greeting = toName ? `Hi ${toName.split(" ")[0]},` : company ? `Hi ${company} team,` : "Hi team,";
-  const target = [role, company ? `at ${company}` : ""].filter(Boolean).join(" ") || "the open engineering role";
-  return `${greeting}\n\nI saw the hiring post for ${target} and would love to be considered. I've attached my resume for your review.\n\nSource post: ${sourceUrl}`;
+function defaultBodyForEntry(company: string, role: string, sourceUrl: string, toName: string, signature: string): string {
+  return coldEmailTemplate({ toName, company, role, signature, note: `I found it through this post: ${sourceUrl}` });
 }
 
 function entryForEmail(lead: BookmarkHiringLead, email: string): LeadContactEntry | undefined {
@@ -148,8 +147,11 @@ export function OutreachScreen({
   aiReady,
   monidConfigured = false,
   prefill,
+  signature,
   overview,
 }: {
+  /** The sign-off with the name, portfolio, GitHub and LinkedIn. */
+  signature: string;
   overview?: ReactNode;
   leads: BookmarkHiringLead[];
   records: ColdEmailView[];
@@ -303,7 +305,7 @@ export function OutreachScreen({
           company,
           role,
           subject: defaultSubjectForEntry(company, role) || `Application${company ? ` — ${company}` : ""}`,
-          body: defaultBodyForEntry(company, role, lead.url, toName),
+          body: defaultBodyForEntry(company, role, lead.url, toName, signature),
           notes: `From X post (${lead.url})${entry?.line ? `\nLine: ${entry.line}` : ""}`.slice(0, 1900),
         };
       });
@@ -545,6 +547,7 @@ export function OutreachScreen({
         {section === "radar" && (
           <FounderRadarPanel
             monidConfigured={monidConfigured}
+            signature={signature}
             sentCompanies={sentCompanies}
             sentEmails={sentEmails}
             onOpenComposer={openFounderComposer}

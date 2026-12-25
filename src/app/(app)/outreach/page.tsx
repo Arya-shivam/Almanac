@@ -6,7 +6,10 @@ import { loadGoogleAccounts } from "@/lib/google/account";
 import { hasScopes } from "@/lib/google/oauth";
 import { loadJobSearchConfig } from "@/lib/job-search/config";
 import { extractBookmarkHiringLeads } from "@/lib/outreach/bookmark-leads";
+import { loadOutreachLinkExtras } from "@/lib/outreach/drip-engine";
+import { outreachSignature } from "@/lib/outreach/email-format";
 import { prisma } from "@/lib/prisma";
+import { loadProfile } from "@/lib/profile-data";
 
 import { OutreachScreen } from "./outreach-screen";
 import { OutreachOverview, OverviewSkeleton } from "../overviews";
@@ -14,7 +17,7 @@ import { OutreachOverview, OverviewSkeleton } from "../overviews";
 export const metadata: Metadata = { title: "Cold email" };
 
 export default async function OutreachPage({ searchParams }: PageProps<"/outreach">) {
-  const [params, records, bookmarks, accounts, aiReady, jobConfig] = await Promise.all([
+  const [params, records, bookmarks, accounts, aiReady, jobConfig, profile] = await Promise.all([
     searchParams,
     prisma.coldEmail.findMany({
       orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
@@ -47,7 +50,10 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
     loadGoogleAccounts(),
     isAiConfigured(),
     loadJobSearchConfig().catch(() => null),
+    loadProfile(),
   ]);
+
+  const signature = outreachSignature(profile, await loadOutreachLinkExtras(profile));
 
   const monidConfigured = Boolean(jobConfig && (jobConfig.monid.keyState === "set" || jobConfig.monid.keyState === "env"));
 
@@ -101,6 +107,7 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
       accounts={sendableAccounts}
       aiReady={aiReady}
       monidConfigured={monidConfigured}
+      signature={signature}
       prefill={{
         toEmail: typeof params.to === "string" ? params.to : "",
         toName: typeof params.name === "string" ? params.name : "",

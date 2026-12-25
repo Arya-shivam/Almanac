@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { demoProfile } from "@/lib/demo-profile";
-import { outreachLinksForPrompt, pickBestComplexProject } from "./email-format";
+import { coldEmailTemplate, outreachLinksForPrompt, outreachSignature, pickBestComplexProject, withSignature } from "./email-format";
 import {
   computeNextEligibleSendMs,
   isCompanyBlocked,
@@ -94,5 +94,34 @@ describe("outreachLinksForPrompt & pickBestComplexProject", () => {
     const picked = pickBestComplexProject(profile, "AI Engineer building RAG agent pipelines and PostgreSQL APIs");
     expect(picked?.name).toBe("Almanac Agent Pipeline");
     expect(picked?.link).toBe("https://iamarya.online");
+  });
+});
+
+describe("cold email format", () => {
+  const profile = demoProfile();
+  profile.basics.name = "Jane Doe";
+  profile.basics.linkedin = "https://linkedin.com/in/jane";
+  const signature = outreachSignature(profile, { portfolioUrl: "https://jane.example", githubUrl: "https://github.com/jane" });
+
+  it("signs with the portfolio, GitHub and LinkedIn", () => {
+    expect(signature).toBe(
+      "Best,\nJane Doe\nPortfolio: https://jane.example\nGitHub: https://github.com/jane\nLinkedIn: https://linkedin.com/in/jane",
+    );
+  });
+
+  it("adds the signature once, replacing a sign-off the AI wrote", () => {
+    const body = "tldr;\n\nThanks to your launch post I found you.\n\nLooking forward to hearing from you!";
+    const signed = `${body}\n\n${signature}`;
+    expect(withSignature(body, signature)).toBe(signed);
+    expect(withSignature(`${body}\n\nThanks,\nJane\nhttps://jane.example`, signature)).toBe(signed);
+    expect(withSignature(signed, signature)).toBe(signed);
+  });
+
+  it("puts the tldr before the greeting, with or without a name, company or build", () => {
+    const full = coldEmailTemplate({ toName: "Sam Lee", company: "Acme", role: "AI Engineer", signature, build: "I built X." });
+    expect(full).toMatch(/^tldr;\n\nI love what Acme[^]*\n\nHi Sam,\n\n[^]*\n\nI built X\.\n\nI would love[^]*LinkedIn: \S+$/);
+    const bare = coldEmailTemplate({ toName: "", company: "", role: "", signature });
+    expect(bare).toContain("\n\nHi,\n\n");
+    expect(bare).not.toMatch(/undefined| at[ .]|\n{3}/);
   });
 });

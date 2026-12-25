@@ -15,8 +15,12 @@ import { logServerError } from "@/lib/log";
 import { extractBookmarkHiringLeads, extractEmailsFromText } from "@/lib/outreach/bookmark-leads";
 import {
   COLD_EMAIL_FORMAT_SYSTEM_PROMPT,
+  coldEmailTemplate,
   outreachLinksForPrompt,
+  outreachSignature,
   pickBestComplexProject,
+  withSignature,
+  type OutreachLinkExtras,
 } from "@/lib/outreach/email-format";
 import {
   discoverFounderContactFree,
@@ -208,6 +212,18 @@ export async function saveDripConfig(patch: Partial<DripConfig>): Promise<DripCo
   return next;
 }
 
+/** The portfolio and GitHub links for outreach: the Auto Drip settings, else the profile and the connected GitHub account. */
+export async function loadOutreachLinkExtras(profile: ProfileData): Promise<OutreachLinkExtras> {
+  const [config, account] = await Promise.all([
+    loadDripConfig(),
+    prisma.gitHubAccount.findFirst({ orderBy: { createdAt: "asc" }, select: { username: true } }).catch(() => null),
+  ]);
+  return {
+    portfolioUrl: config.portfolioUrl || profile.basics.website.trim(),
+    githubUrl: config.githubUrl || (account?.username ? `https://github.com/${account.username}` : ""),
+  };
+}
+
 async function loadDripState(): Promise<DripState> {
   const row = await prisma.setting
     .findUnique({ where: { key: DRIP_STATE_KEY }, select: { value: true } })
@@ -356,50 +372,24 @@ const draftSchema = z.object({
 function buildDeterministicDraft(
   target: CandidateTarget,
   profile: ProfileData,
-  extras: { portfolioUrl: string; githubUrl: string },
+  signature: string,
 ): { subject: string; body: string } {
-  const myName = profile.basics.name.trim() || "Shivam Arya";
-  const firstName = target.toName.trim().split(/\s+/)[0] || "";
-  const greeting = firstName ? `Hi ${firstName},` : `Hi ${target.company} team,`;
-  const bestProject = pickBestComplexProject(profile, `${target.company} ${target.role} ${target.context}`);
-  const skills = profile.skills.map((s) => s.name).filter(Boolean).slice(0, 8);
-  const recentExp = profile.experience[0];
-  const linksLine = [
-    extras.portfolioUrl || profile.basics.website.trim(),
-    extras.githubUrl,
-    profile.basics.linkedin.trim(),
-  ]
-    .filter(Boolean)
-    .join(" | ");
-
-  const subject = `Application: ${target.role} – ${myName}`;
-  const parts = [
-    greeting,
-    "",
-    `TL;DR: I'm a software engineer building production full-stack, backend, and AI systems. Saw ${target.hook.replace(/\.$/, "")} and wanted to reach out directly regarding ${target.role} at ${target.company}.`,
-    "",
-    "What I'm building now",
-    bestProject
-      ? `- ${bestProject.name}${bestProject.link ? ` (${bestProject.link})` : ""}: ${bestProject.summary}`
-      : "- Production full-stack & AI engineering systems focused on reliability and fast iteration.",
-  ];
-  if (recentExp) {
-    parts.push(
-      "",
-      "Before that",
-      `- ${recentExp.role || "Software Engineer"} at ${recentExp.company || "Previous team"}: ${recentExp.bullets.split("\n").map((l) => l.replace(/^[-•*]\s*/, "").trim()).filter(Boolean).slice(0, 1).join(" ") || "Shipped production APIs and product features."}`,
-    );
-  }
-  if (skills.length > 0) {
-    parts.push("", `Stack overlap: ${skills.join(", ")}`);
-  }
-  parts.push(
-    "",
-    "Resume attached. Happy to jump on a quick call whenever convenient.",
-    "",
-    `Thanks,\n${myName}${linksLine ? `\n${linksLine}` : ""}`,
-  );
-  return { subject, body: parts.join("\n") };
+  const project = pickBestComplexProject(profile, `${target.company} ${target.role} ${target.context}`);
+  const recent = profile.experience[0];
+  return {
+    subject: `${target.role} at ${target.company}`,
+    body: coldEmailTemplate({
+      toName: target.toName,
+      company: target.company,
+      role: target.role,
+      signature,
+      experience: recent?.role && recent.company ? `Most recently I worked as ${recent.role} at ${recent.company}.` : "",
+      build: project
+        ? `One of the systems I built end to end is ${project.name}${project.link ? ` (${project.link})` : ""}: ${project.summary}`
+        : "",
+      skills: profile.skills.map((s) => s.name).slice(0, 8),
+    }),
+  };
 }
 
 export async function generateOutreachBatch(input: {
@@ -416,10 +406,8 @@ export async function generateOutreachBatch(input: {
   const includeWideJobs = input.includeWideJobs !== false;
 
   const since30d = new Date(Date.now() - 30 * 86_400_000);
-  const [config, profile, ghAccount, existingEmails, activeApps, bouncedEmails, aiReady] = await Promise.all([
-    loadDripConfig(),
+  const [profile, existingEmails, activeApps, bouncedEmails, aiReady] = await Promise.all([
     loadProfile(),
-    prisma.gitHubAccount.findFirst({ orderBy: { createdAt: "asc" }, select: { username: true } }).catch(() => null),
     prisma.coldEmail.findMany({
       select: { toEmail: true, company: true, status: true, sentAt: true, createdAt: true },
     }),
@@ -434,8 +422,8 @@ export async function generateOutreachBatch(input: {
     isAiConfigured(),
   ]);
 
-  const githubUrl = config.githubUrl || (ghAccount?.username ? `https://github.com/${ghAccount.username}` : "");
-  const portfolioUrl = config.portfolioUrl || profile.basics.website.trim();
+  const linkExtras = await loadOutreachLinkExtras(profile);
+  const signature = outreachSignature(profile, linkExtras);
 
   const seenEmails = new Set<string>(bouncedEmails);
   const blockedCompanies = new Set<string>();
@@ -618,12 +606,12 @@ export async function generateOutreachBatch(input: {
 
   // Draft tailored emails with AI (concurrency 3) + deterministic fallback
   const provider = aiReady ? await getAiProvider().catch(() => null) : null;
-  const linksBlock = outreachLinksForPrompt(profile, { githubUrl, portfolioUrl });
+  const linksBlock = outreachLinksForPrompt(profile, linkExtras);
   const profileJson = profileForPrompt(profile);
 
   let created = 0;
   await runWithConcurrency(targets, 3, async (target) => {
-    let drafted = buildDeterministicDraft(target, profile, { portfolioUrl, githubUrl });
+    let drafted = buildDeterministicDraft(target, profile, signature);
     if (provider) {
       try {
         const bestProject = pickBestComplexProject(profile, `${target.company} ${target.role} ${target.context}`);
@@ -652,7 +640,7 @@ export async function generateOutreachBatch(input: {
           effort: "low",
         });
         if (answer.subject.trim() && answer.body.trim()) {
-          drafted = { subject: answer.subject.trim(), body: answer.body.trim() };
+          drafted = { subject: answer.subject.trim(), body: withSignature(answer.body, signature) };
         }
       } catch {
         // Keep deterministic tailored draft
