@@ -337,9 +337,9 @@ async function runSyncForAccount({
         sentAt: mail.date,
         fromSpam: isSpam,
         ...(isBounce
-          ? { useful: false, category: "bounce" }
+          ? { useful: false, category: "bounce", classifiedWith: "rules" }
           : isJobAlert
-            ? { useful: false, category: "job_alert" }
+            ? { useful: false, category: "job_alert", classifiedWith: "rules" }
             : {}),
         // Your own messages, bounces & job-alert ad digests need no answer.
         handledAt: outgoing || isJobAlert || isBounce ? mail.date : null,
@@ -442,6 +442,9 @@ async function loadUnclassifiedBacklog(
       direction: EmailDirection.INCOMING,
       classifiedWith: null,
       dismissedAt: null,
+      NOT: {
+        OR: [{ useful: false }, { category: { in: ["bounce", "job_alert"] } }],
+      },
       ...(excludeIds.size > 0 ? { id: { notIn: [...excludeIds] } } : {}),
     },
     orderBy: { sentAt: "desc" },

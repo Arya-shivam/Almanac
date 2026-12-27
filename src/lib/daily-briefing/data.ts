@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AgentCandidateStatus, BookmarkStatus, ColdEmailStatus, DigestKind, EmailDirection } from "@/generated/prisma/enums";
+import { isBounceNotification } from "@/lib/google/bounce";
 import { isJobAlertOrPromoEmail } from "@/lib/google/job-alert-filter";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
@@ -102,10 +103,11 @@ export async function loadMorningBriefing(): Promise<MorningBriefingData> {
         direction: EmailDirection.INCOMING,
         dismissedAt: null,
         sentAt: { gte: since36h },
+        NOT: { category: { in: ["bounce", "job_alert"] } },
         OR: [{ useful: true }, { useful: null }, { applicationId: { not: null } }, { coldEmailId: { not: null } }, { fromSpam: true }],
       },
       orderBy: { sentAt: "desc" },
-      take: 8,
+      take: 24,
       include: { googleAccount: { select: { email: true } } },
     }),
     prisma.coldEmail.findMany({
@@ -163,8 +165,10 @@ export async function loadMorningBriefing(): Promise<MorningBriefingData> {
 
   const emailDigest = latestOf(DigestKind.EMAIL);
   const usefulEmails = recentUsefulEmails
+    .filter((m) => m.category !== "bounce" && !isBounceNotification(m))
     .filter((m) => !isJobAlertOrPromoEmail(m))
     .filter((m) => m.useful !== false || m.applicationId !== null || m.coldEmailId !== null || m.fromSpam)
+    .slice(0, 8)
     .map((m) => ({
       id: m.id,
       from: m.fromName || m.fromAddress,

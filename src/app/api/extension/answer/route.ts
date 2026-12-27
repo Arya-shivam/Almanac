@@ -5,9 +5,8 @@ import { getAiProvider } from "@/lib/ai";
 import { isAiConfigured } from "@/lib/ai/config";
 import { profileForPrompt } from "@/lib/ai/tasks/prompt-parts";
 import { extensionCorsHeaders, verifyExtensionBearer } from "@/lib/extension-auth";
-import { loadDripConfig } from "@/lib/outreach/drip-engine";
+import { loadOutreachLinkExtras } from "@/lib/outreach/drip-engine";
 import { outreachLinksForPrompt, pickBestComplexProject } from "@/lib/outreach/email-format";
-import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 
 const bodySchema = z.object({
@@ -42,15 +41,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Provide a valid question payload." }, { status: 400, headers });
   }
 
-  const [profile, dripConfig, ghAccount, aiReady] = await Promise.all([
+  const [profile, aiReady] = await Promise.all([
     loadProfile(),
-    loadDripConfig(),
-    prisma.gitHubAccount.findFirst({ orderBy: { createdAt: "asc" }, select: { username: true } }).catch(() => null),
     isAiConfigured(),
   ]);
+  const linkExtras = await loadOutreachLinkExtras(profile);
 
-  const githubUrl = dripConfig.githubUrl || (ghAccount?.username ? `https://github.com/${ghAccount.username}` : "");
-  const portfolioUrl = dripConfig.portfolioUrl || profile.basics.website.trim();
+  const githubUrl = linkExtras.githubUrl ?? "";
+  const portfolioUrl = linkExtras.portfolioUrl || profile.basics.website.trim();
   const contextText = [parsedBody.company, parsedBody.role, parsedBody.question, parsedBody.pageContext]
     .filter(Boolean)
     .join(" ");

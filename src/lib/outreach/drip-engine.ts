@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { ApplicationStatus, ColdEmailStatus, EmailDirection } from "@/generated/prisma/enums";
+import { ApplicationStatus, ColdEmailStatus, EmailDirection, WorkArea } from "@/generated/prisma/enums";
 import { getAiProvider } from "@/lib/ai";
 import { isAiConfigured } from "@/lib/ai/config";
 import { profileForPrompt } from "@/lib/ai/tasks/prompt-parts";
@@ -212,12 +212,15 @@ export async function saveDripConfig(patch: Partial<DripConfig>): Promise<DripCo
   return next;
 }
 
-/** The portfolio and GitHub links for outreach: the Auto Drip settings, else the profile and the connected GitHub account. */
+/** The portfolio and GitHub links for outreach: the Auto Drip settings, else the profile and the connected Personal GitHub account. */
 export async function loadOutreachLinkExtras(profile: ProfileData): Promise<OutreachLinkExtras> {
-  const [config, account] = await Promise.all([
+  const [config, accounts] = await Promise.all([
     loadDripConfig(),
-    prisma.gitHubAccount.findFirst({ orderBy: { createdAt: "asc" }, select: { username: true } }).catch(() => null),
+    prisma.gitHubAccount
+      .findMany({ orderBy: { createdAt: "asc" }, select: { username: true, defaultArea: true } })
+      .catch(() => []),
   ]);
+  const account = accounts.find((a) => a.defaultArea === WorkArea.PERSONAL) ?? accounts[0] ?? null;
   return {
     portfolioUrl: config.portfolioUrl || profile.basics.website.trim(),
     githubUrl: config.githubUrl || (account?.username ? `https://github.com/${account.username}` : ""),

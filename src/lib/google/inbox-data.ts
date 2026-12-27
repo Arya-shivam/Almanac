@@ -3,6 +3,7 @@ import "server-only";
 import type { ApplicationStatus, EmailDirection, ReplyKind } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 
+import { isBounceNotification } from "./bounce";
 import { isJobAlertOrPromoEmail } from "./job-alert-filter";
 import { questionsSchema } from "./sync";
 
@@ -137,8 +138,8 @@ export async function loadInbox(): Promise<Inbox> {
     }),
   ]);
   return {
-    waiting: waiting.map(view).filter((m) => !isJobAlertOrPromoEmail(m)),
-    unmatched: unmatched.map(view).filter((m) => !isJobAlertOrPromoEmail(m)),
+    waiting: waiting.map(view).filter((m) => m.category !== "bounce" && !isBounceNotification(m) && !isJobAlertOrPromoEmail(m)),
+    unmatched: unmatched.map(view).filter((m) => m.category !== "bounce" && !isBounceNotification(m) && !isJobAlertOrPromoEmail(m)),
     updates: updates.map(view),
     noise: noise.map(view),
   };

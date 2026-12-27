@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { extensionCorsHeaders, verifyExtensionBearer } from "@/lib/extension-auth";
-import { loadDripConfig } from "@/lib/outreach/drip-engine";
-import { prisma } from "@/lib/prisma";
+import { loadOutreachLinkExtras } from "@/lib/outreach/drip-engine";
 import { loadProfile } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -20,12 +19,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid or missing Almanac pairing token." }, { status: 401, headers });
   }
 
-  const [profile, dripConfig, ghAccount, settings] = await Promise.all([
+  const [profile, settings] = await Promise.all([
     loadProfile(),
-    loadDripConfig(),
-    prisma.gitHubAccount.findFirst({ orderBy: { createdAt: "asc" }, select: { username: true } }).catch(() => null),
     loadSettings().catch(() => null),
   ]);
+  const linkExtras = await loadOutreachLinkExtras(profile);
 
   const fullName = profile.basics.name.trim();
   const nameParts = fullName.split(/\s+/).filter(Boolean);
@@ -38,11 +36,8 @@ export async function GET(request: Request) {
     .map((p) => p.link.trim())
     .find((link) => /^https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9-]{1,39}(?:\/|$)/i.test(link))
     ?.match(/^(https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9-]{1,39})/i)?.[1] ?? "";
-  const github =
-    dripConfig.githubUrl ||
-    (ghAccount?.username ? `https://github.com/${ghAccount.username}` : "") ||
-    inferredGithub;
-  const website = dripConfig.portfolioUrl || profile.basics.website.trim();
+  const github = linkExtras.githubUrl || inferredGithub;
+  const website = linkExtras.portfolioUrl || profile.basics.website.trim();
   const currentExp = profile.experience.find((e) => e.current) ?? profile.experience[0] ?? null;
 
   return NextResponse.json(

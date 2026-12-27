@@ -23,6 +23,8 @@ import { toastResult } from "@/components/toast";
 import { Input } from "@/components/ui/input";
 import type { WatchlistCompany } from "@/lib/job-search/ats-directory";
 import type {
+  ResolvedExperienceLevel,
+  WideExperienceLevel,
   WideJobChannelId,
   WideJobResult,
   WideJobSearchResponse,
@@ -46,6 +48,21 @@ const TIMEFRAME_OPTIONS: ReadonlyArray<{ value: WideTimeframe; label: string }> 
   { value: "30d", label: "Past 30 days" },
   { value: "any", label: "Any time" },
 ];
+
+const EXPERIENCE_OPTIONS: ReadonlyArray<{ value: WideExperienceLevel; label: string }> = [
+  { value: "auto", label: "Auto (from profile)" },
+  { value: "entry", label: "Intern / Entry (0–2 yrs)" },
+  { value: "mid", label: "Mid-level (2–4 yrs)" },
+  { value: "senior", label: "Senior+ (5+ yrs)" },
+  { value: "any", label: "Any level" },
+];
+
+const LEVEL_BADGE_LABEL: Record<ResolvedExperienceLevel, string> = {
+  entry: "Entry / 0–2 yrs",
+  mid: "Mid / 2–4 yrs",
+  senior: "Senior / 5+ yrs",
+  any: "Any level",
+};
 
 const QUICK_ROLES = [
   "Software Engineer",
@@ -145,7 +162,8 @@ export function WideJobsScreen({
 }) {
   const [query, setQuery] = useState(defaultQuery || "Software Engineer");
   const [location, setLocation] = useState(defaultLocation || "Bengaluru");
-  const [timeframe, setTimeframe] = useState<WideTimeframe>("3d");
+  const [timeframe, setTimeframe] = useState<WideTimeframe>("7d");
+  const [experienceLevel, setExperienceLevel] = useState<WideExperienceLevel>("auto");
   const [remoteFriendly, setRemoteFriendly] = useState(true);
   const [selectedChannel, setSelectedChannel] = useState<WideJobChannelId | "all">("all");
   const [data, setData] = useState<WideJobSearchResponse | null>(null);
@@ -203,11 +221,13 @@ export function WideJobsScreen({
     query?: string;
     location?: string;
     timeframe?: WideTimeframe;
+    experienceLevel?: WideExperienceLevel;
     remoteFriendly?: boolean;
   }) => {
     const q = (overrides?.query ?? query).trim() || "Software Engineer";
     const loc = (overrides?.location ?? location).trim();
     const tf = overrides?.timeframe ?? timeframe;
+    const exp = overrides?.experienceLevel ?? experienceLevel;
     const rf = overrides?.remoteFriendly ?? remoteFriendly;
     startSearching(async () => {
       const res = toastResult(
@@ -215,6 +235,7 @@ export function WideJobsScreen({
           query: q,
           location: loc,
           timeframe: tf,
+          experienceLevel: exp,
           remoteFriendly: rf,
           limit: 80,
         }),
@@ -306,7 +327,7 @@ export function WideJobsScreen({
           onSubmit={handleSubmit}
           className="neu-tray flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
         >
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_180px_auto]">
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_175px_150px_auto]">
             <label className="flex flex-col gap-1">
               <span className="text-caption-1-semibold text-text-secondary">Role or stack</span>
               <Input
@@ -324,6 +345,24 @@ export function WideJobsScreen({
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="e.g. Bengaluru, India, Remote"
               />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-caption-1-semibold text-text-secondary">Experience level</span>
+              <select
+                value={experienceLevel}
+                onChange={(e) => {
+                  const next = e.target.value as WideExperienceLevel;
+                  setExperienceLevel(next);
+                  runSearch({ experienceLevel: next });
+                }}
+                className="h-9 rounded-lg border border-border-button-default bg-background-primary-default px-3 text-body-2-regular text-text-primary focus:outline-none"
+              >
+                {EXPERIENCE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-caption-1-semibold text-text-secondary">Posted within</span>
@@ -389,7 +428,7 @@ export function WideJobsScreen({
                   }}
                   className="rounded border-border-button-default"
                 />
-                Include remote roles
+                Include worldwide remote
               </label>
             </div>
 
@@ -537,12 +576,33 @@ export function WideJobsScreen({
                 </button>
               ))}
             </div>
-            {data.profileSkillsUsed.length > 0 && (
-              <span className="inline-flex items-center gap-1 text-caption-1-regular text-text-tertiary">
-                <RiSparkling2Line className="size-3.5 text-text-accent" aria-hidden />
-                Boosted by your profile skills
+            <span className="inline-flex flex-wrap items-center gap-1.5 text-caption-1-regular text-text-tertiary">
+              <RiSparkling2Line className="size-3.5 text-text-accent" aria-hidden />
+              <span>
+                Ranked for your profile ·{" "}
+                <strong className="font-medium text-text-secondary">
+                  {LEVEL_BADGE_LABEL[data.profileCalibration.appliedLevel]}
+                </strong>
+                {data.location ? ` · ${data.location}` : ""}
               </span>
-            )}
+              {(data.profileCalibration.filteredOutSenior > 0 ||
+                data.profileCalibration.filteredOutLocation > 0) && (
+                <span>
+                  (hid{" "}
+                  {[
+                    data.profileCalibration.filteredOutSenior > 0
+                      ? `${data.profileCalibration.filteredOutSenior} senior`
+                      : "",
+                    data.profileCalibration.filteredOutLocation > 0
+                      ? `${data.profileCalibration.filteredOutLocation} other-country`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" & ")}
+                  )
+                </span>
+              )}
+            </span>
           </div>
         )}
 
@@ -569,12 +629,23 @@ export function WideJobsScreen({
                 variant="secondary"
                 size="small"
                 onClick={() => {
-                  setLocation("");
                   setTimeframe("30d");
-                  runSearch({ location: "", timeframe: "30d" });
+                  runSearch({ timeframe: "30d" });
                 }}
               >
-                Widen to Worldwide · 30 days
+                Widen to 30 days
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="small"
+                onClick={() => {
+                  setExperienceLevel("any");
+                  setTimeframe("30d");
+                  runSearch({ experienceLevel: "any", timeframe: "30d" });
+                }}
+              >
+                Include all experience levels
               </Button>
             </div>
           </div>
@@ -604,6 +675,11 @@ export function WideJobsScreen({
                         <Chip variant="caption" color={CHANNEL_COLOR[job.channel]}>
                           {job.channelLabel}
                         </Chip>
+                        {job.experienceTag && (
+                          <Chip variant="caption" color="soft">
+                            {job.experienceTag}
+                          </Chip>
+                        )}
                         {job.remote && (
                           <Chip variant="caption" color="cyan">
                             Remote

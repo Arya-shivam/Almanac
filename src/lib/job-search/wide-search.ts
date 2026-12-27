@@ -12,6 +12,7 @@ import {
   WORKABLE_BOARDS,
 } from "@/lib/job-search/ats-directory";
 import { loadProfileJobKeywords } from "@/lib/job-search/profile-keywords-data";
+import type { ProfileData } from "@/lib/profile";
 import { loadProfile } from "@/lib/profile-data";
 import { prisma } from "@/lib/prisma";
 
@@ -56,11 +57,15 @@ export const WIDE_JOB_CHANNELS: ReadonlyArray<{
 
 export type WideTimeframe = "24h" | "3d" | "7d" | "30d" | "any";
 
+export type WideExperienceLevel = "auto" | "entry" | "mid" | "senior" | "any";
+export type ResolvedExperienceLevel = Exclude<WideExperienceLevel, "auto">;
+
 export type WideJobSearchInput = {
   query: string;
   location?: string;
   remoteFriendly?: boolean;
   timeframe?: WideTimeframe;
+  experienceLevel?: WideExperienceLevel;
   channels?: WideJobChannelId[];
   limit?: number;
 };
@@ -82,6 +87,8 @@ export type WideJobResult = {
   matchedTerms: string[];
   alreadyInPipeline: boolean;
   isNew?: boolean;
+  experienceTag?: string;
+  locationMatch?: "city" | "country-remote" | "country" | "worldwide-remote" | "any";
 };
 
 export type WideChannelStat = {
@@ -91,14 +98,25 @@ export type WideChannelStat = {
   ok: boolean;
 };
 
+export type WideProfileCalibration = {
+  yearsOfExperience: number;
+  inferredLevel: ResolvedExperienceLevel;
+  appliedLevel: ResolvedExperienceLevel;
+  inferredLocation: string;
+  filteredOutSenior: number;
+  filteredOutLocation: number;
+};
+
 export type WideJobSearchResponse = {
   query: string;
   location: string;
   timeframe: WideTimeframe;
+  experienceLevel: WideExperienceLevel;
   totalFound: number;
   results: WideJobResult[];
   channelStats: WideChannelStat[];
   profileSkillsUsed: string[];
+  profileCalibration: WideProfileCalibration;
   searchedAt: string;
 };
 
@@ -1084,7 +1102,7 @@ async function fetchLocalXBookmarks(): Promise<{ jobs: RawJob[]; ok: boolean }> 
   }
 }
 
-// ─── Pure Relevance Scoring & Deduplication (Unit-Tested) ────────────────────
+// ─── Pure Profile Calibration, Seniority, Location & Relevance Scoring ───────
 
 const QUERY_STOPWORDS = new Set([
   "the", "and", "for", "with", "job", "jobs", "role", "roles", "hiring", "looking",
@@ -1107,7 +1125,397 @@ const ROLE_SYNONYMS: Record<string, string[]> = {
   nodejs: ["node.js", "node", "typescript", "javascript"],
 };
 
-const INDIA_ALIASES = ["india", "bengaluru", "bangalore", "hyderabad", "pune", "mumbai", "delhi", "gurgaon", "gurugram", "noida", "chennai", "apac"];
+type RegionKey =
+  | "india"
+  | "us"
+  | "uk"
+  | "eu"
+  | "canada"
+  | "latam"
+  | "anz"
+  | "other_asia_me";
+
+const REGION_PATTERNS: Record<RegionKey, RegExp> = {
+  india:
+    /\b(india|bengaluru|bangalore|hyderabad|pune|mumbai|navi mumbai|new delhi|delhi|ncr|gurgaon|gurugram|noida|chennai|kolkata|ahmedabad|kochi|jaipur|indore|chandigarh|coimbatore|ist)\b|(?:,\s*|\()in(?:\)|$|\b)/i,
+  us:
+    /\b(united states|u\.s\.a?\.?|usa|north america|americas|california|texas|new york|nyc|washington|massachusetts|illinois|colorado|georgia|florida|virginia|san francisco|bay area|seattle|austin|boston|los angeles|chicago|denver|atlanta|miami|palo alto|mountain view|menlo park|sunnyvale|san jose|san mateo|redwood city|cupertino|bellevue|dallas|houston|philadelphia|brooklyn|manhattan|san diego|portland|salt lake city|raleigh|durham|pittsburgh|detroit|minneapolis|phoenix|washington,?\s*d\.?c\.?)\b|(?:,\s*|\bremote\s*[-–(,/]\s*|\()(?:us|ca|ny|tx|wa|ma|il|co|ga|fl|va|nc|pa|oh|mi|az|or|ut|nj|md|dc)(?:\)|,|\s|$)/i,
+  uk:
+    /\b(united kingdom|u\.k\.|uk|england|scotland|wales|london|manchester|edinburgh|bristol|glasgow|birmingham|leeds|oxford|cambridge,?\s*uk)\b/i,
+  eu:
+    /\b(europe|european union|eu|emea|germany|deutschland|berlin|munich|münchen|hamburg|frankfurt|cologne|köln|stuttgart|düsseldorf|france|paris|lyon|netherlands|amsterdam|rotterdam|utrecht|spain|madrid|barcelona|ireland|dublin|switzerland|zurich|zürich|geneva|poland|warsaw|krakow|kraków|wroclaw|portugal|lisbon|porto|sweden|stockholm|gothenburg|denmark|copenhagen|norway|oslo|finland|helsinki|austria|vienna|wien|italy|milan|rome|czech|prague|belgium|brussels|romania|bucharest|ukraine|kyiv|estonia|tallinn|hungary|budapest|greece|athens|israel|tel aviv|m\/w\/d|wir suchen|festanstellung|vollzeit)\b/i,
+  canada:
+    /\b(canada|toronto|vancouver|montreal|montréal|ottawa|waterloo|calgary|edmonton|ontario|quebec|british columbia)\b/i,
+  latam:
+    /\b(latam|latin america|south america|brazil|brasil|sao paulo|são paulo|rio de janeiro|mexico|méxico|mexico city|argentina|buenos aires|colombia|bogota|bogotá|medellin|chile|santiago|peru|lima|uruguay|montevideo)\b/i,
+  anz:
+    /\b(australia|sydney|melbourne|brisbane|perth|adelaide|new zealand|auckland|wellington|anz)\b/i,
+  other_asia_me:
+    /\b(japan|tokyo|osaka|south korea|korea|seoul|china|beijing|shanghai|shenzhen|hong kong|taiwan|taipei|singapore|dubai|abu dhabi|uae|united arab emirates|saudi arabia|riyadh|qatar|doha|philippines|manila|vietnam|ho chi minh|hanoi|indonesia|jakarta|malaysia|kuala lumpur|thailand|bangkok|pakistan|karachi|lahore|south africa|cape town|johannesburg|nigeria|lagos|kenya|nairobi|egypt|cairo|turkey|istanbul)\b/i,
+};
+
+const CITY_SYNONYMS: Record<string, string[]> = {
+  bengaluru: ["bengaluru", "bangalore"],
+  bangalore: ["bengaluru", "bangalore"],
+  gurgaon: ["gurgaon", "gurugram"],
+  gurugram: ["gurgaon", "gurugram"],
+  mumbai: ["mumbai", "bombay", "navi mumbai"],
+  delhi: ["delhi", "new delhi", "ncr", "gurgaon", "gurugram", "noida"],
+  "new delhi": ["delhi", "new delhi", "ncr"],
+  sf: ["san francisco", "bay area"],
+  nyc: ["new york", "nyc", "manhattan", "brooklyn"],
+};
+
+const DESCRIPTION_FOREIGN_RESTRICTION_RE: Record<RegionKey, RegExp> = {
+  india: /\b(india only|based in india|located in india|authorized to work in india)\b/i,
+  us: /\b(us only|usa only|u\.s\. only|united states only|us-based|u\.s\.-based|based in the us|based in the united states|located in the us|located in the united states|must reside in the us|must reside in the united states|authorized to work in the (?:us|united states)|us work authorization|united states work authorization|us citizens? only|north america only|americas only|us time ?zones? only)\b/i,
+  uk: /\b(uk only|united kingdom only|uk-based|based in the uk|located in the uk|right to work in the uk)\b/i,
+  eu: /\b(eu only|europe only|emea only|eu-based|based in europe|based in the eu|located in europe|eu work permit|eu time ?zones? only|m\/w\/d|wir suchen|deutschland)\b/i,
+  canada: /\b(canada only|canadian residents? only|based in canada|located in canada|authorized to work in canada)\b/i,
+  latam: /\b(latam only|latin america only|based in latam|located in latin america)\b/i,
+  anz: /\b(australia only|australian residents? only|based in australia|new zealand only)\b/i,
+  other_asia_me: /\b(singapore only|japan only|based in singapore|based in dubai)\b/i,
+};
+
+const GLOBAL_REMOTE_RE =
+  /\b(worldwide|anywhere|global|international|distributed globally|work from anywhere|remote\s*[·-]\s*worldwide|remote\s*\(anywhere\)|remote\s*\(global\))\b/i;
+
+const GENERIC_REMOTE_LOC_RE =
+  /^(?:remote|remote\s*[-–·/]\s*(?:worldwide|global|anywhere|international|flexible)|anywhere|worldwide|global|distributed|100%\s*remote|fully\s*remote|work\s*from\s*anywhere)$/i;
+
+const PROFILE_PROJECT_TECH_KEYWORDS = [
+  "Python", "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "FastAPI", "NestJS",
+  "PostgreSQL", "Postgres", "SQL", "Redis", "MongoDB", "SQLite", "pgvector", "Docker",
+  "Kubernetes", "AWS", "GCP", "Rust", "Go", "Golang", "Java", "GraphQL", "REST",
+  "Microservices", "RAG", "LLM", "AI Agent", "Multi-Tenant", "CI/CD", "GitHub Actions",
+  "Pydantic", "SQLAlchemy", "Tailwind", "Prisma", "LangChain", "LangGraph", "ONNX",
+  "WebSockets", "Nginx", "Linux",
+];
+
+export type ProfileMatchContext = {
+  yearsOfExperience: number;
+  inferredLevel: ResolvedExperienceLevel;
+  inferredLocation: string;
+  profileSkills: string[];
+  profileRoleTerms: string[];
+};
+
+/**
+ * Expands compound skill entries like `"Python 3"`, `"AWS (S3, EC2)"`, `"GitHub Actions (CI/CD)"`
+ * into clean, matchable variants so profile skills match real job descriptions accurately.
+ */
+export function expandSkillVariants(rawSkills: readonly string[]): { display: string; patterns: string[] }[] {
+  const seen = new Set<string>();
+  const out: { display: string; patterns: string[] }[] = [];
+
+  for (const raw of rawSkills) {
+    const trimmed = raw.trim();
+    if (trimmed.length < 2) continue;
+
+    // Extract base before parenthetical e.g. "AWS (S3, EC2)" -> "AWS" + ["S3", "EC2"]
+    const parenMatch = /^([^(]+)\(([^)]+)\)$/.exec(trimmed);
+    const base = (parenMatch ? parenMatch[1]! : trimmed).trim();
+    // Strip trailing version digit e.g. "Python 3" -> "Python"
+    const versionStripped = base.replace(/\s+\d+(?:\.\d+)?$/, "").trim();
+    const display = versionStripped || base;
+    const key = display.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const patterns = new Set<string>([trimmed.toLowerCase(), base.toLowerCase(), display.toLowerCase()]);
+    if (parenMatch?.[2]) {
+      for (const part of parenMatch[2].split(/[,/|]+/)) {
+        const clean = part.trim().toLowerCase();
+        if (clean.length >= 2 && clean !== "orm") patterns.add(clean);
+      }
+    }
+    // Helpful aliases
+    if (key === "postgresql") patterns.add("postgres");
+    if (key === "next.js") patterns.add("nextjs");
+    if (key === "node.js") patterns.add("nodejs");
+    if (key === "rest apis") {
+      patterns.add("rest api");
+      patterns.add("restful");
+    }
+    if (key === "multi-tenant") patterns.add("multitenant");
+    if (key === "golang") patterns.add("go");
+    if (key === "go") patterns.add("golang");
+
+    out.push({ display, patterns: [...patterns].filter((p) => p.length >= 2) });
+  }
+
+  return out;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesTermInText(textLower: string, termLower: string): boolean {
+  if (!termLower) return false;
+  // Short or alphanumeric-edge terms (e.g. "go", "ai", "ml", "c", "sql", "aws", "git", "jwt", "k6", "s3", "ec2")
+  // MUST use non-word boundaries so "go" doesn't match "good" and "ai" doesn't match "email".
+  if (termLower.length <= 4 || /^[a-z0-9]+$/.test(termLower)) {
+    const re = new RegExp(`(?:^|[^a-z0-9+#.])${escapeRegExp(termLower)}(?:$|[^a-z0-9+#])`, "i");
+    return re.test(textLower);
+  }
+  return textLower.includes(termLower);
+}
+
+/**
+ * Computes accurate career level, years of experience (merging overlapping roles/internships),
+ * home location, role alignment terms, and normalized tech skills from the user's Profile.
+ */
+export function inferProfileMatchContext(
+  profile: ProfileData | null | undefined,
+  extraSkills: readonly string[] = [],
+  nowMs = Date.now(),
+): ProfileMatchContext {
+  const now = new Date(nowMs);
+  const nowMonthIdx = now.getUTCFullYear() * 12 + now.getUTCMonth();
+
+  // 1. Merge overlapping experience date intervals so parallel internships aren't double-counted
+  const intervals: Array<[number, number]> = [];
+  for (const exp of profile?.experience ?? []) {
+    if (!exp.startYear) continue;
+    const startIdx = exp.startYear * 12 + ((exp.startMonth ?? 1) - 1);
+    const endIdx = exp.current
+      ? nowMonthIdx
+      : exp.endYear
+        ? exp.endYear * 12 + ((exp.endMonth ?? 12) - 1)
+        : startIdx + 1;
+    const clampedEnd = Math.max(startIdx + 1, Math.min(endIdx, nowMonthIdx + 1));
+    if (startIdx <= clampedEnd) intervals.push([startIdx, clampedEnd]);
+  }
+  intervals.sort((a, b) => a[0] - b[0]);
+  let totalMonths = 0;
+  let curStart = -1;
+  let curEnd = -1;
+  for (const [s, e] of intervals) {
+    if (curStart === -1) {
+      curStart = s;
+      curEnd = e;
+    } else if (s <= curEnd) {
+      curEnd = Math.max(curEnd, e);
+    } else {
+      totalMonths += curEnd - curStart;
+      curStart = s;
+      curEnd = e;
+    }
+  }
+  if (curStart !== -1) totalMonths += curEnd - curStart;
+  const yearsOfExperience = Math.round((totalMonths / 12) * 10) / 10;
+
+  const headline = profile?.basics.headline?.trim() ?? "";
+  const latestExpRole = profile?.experience[0]?.role?.trim() ?? "";
+  const earlySignalRe = /\b(intern|internship|junior|jr\.?|entry|fresher|new grad|graduate|student|trainee|associate)\b/i;
+  const seniorSignalRe = /\b(senior|sr\.?|staff|principal|lead|architect|manager|director|vp|head of)\b/i;
+
+  let inferredLevel: ResolvedExperienceLevel;
+  if (seniorSignalRe.test(headline) && yearsOfExperience >= 4) {
+    inferredLevel = "senior";
+  } else if (
+    yearsOfExperience <= 2.2 ||
+    (earlySignalRe.test(`${headline} ${latestExpRole}`) && yearsOfExperience <= 3.0)
+  ) {
+    inferredLevel = "entry";
+  } else if (yearsOfExperience <= 5.0) {
+    inferredLevel = "mid";
+  } else {
+    inferredLevel = "senior";
+  }
+
+  // 2. Infer home location from Profile basics or first non-remote experience location
+  let inferredLocation = profile?.basics.city?.trim() || profile?.basics.country?.trim() || "";
+  if (!inferredLocation && profile?.experience) {
+    for (const exp of profile.experience) {
+      const loc = exp.location?.trim() ?? "";
+      if (loc && !GENERIC_REMOTE_LOC_RE.test(loc) && !/^remote$/i.test(loc)) {
+        inferredLocation = loc;
+        break;
+      }
+    }
+  }
+
+  // 3. Collect skills from Profile.skills + extraSkills + high-signal tech terms from projects & experience
+  const rawSkills: string[] = [
+    ...(profile?.skills.map((s) => s.name).filter(Boolean) ?? []),
+    ...extraSkills.filter(Boolean),
+  ];
+  const corpus = [
+    headline,
+    profile?.basics.summary ?? "",
+    ...(profile?.experience.map((e) => `${e.role} ${e.bullets}`) ?? []),
+    ...(profile?.projects.map((p) => `${p.name} ${p.bullets}`) ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  for (const kw of PROFILE_PROJECT_TECH_KEYWORDS) {
+    if (matchesTermInText(corpus, kw.toLowerCase())) {
+      rawSkills.push(kw);
+    }
+  }
+  const profileSkills = [...new Set(rawSkills.map((s) => s.trim()).filter((s) => s.length >= 2))];
+
+  // 4. Role terms from headline + experience roles for role-fit boost
+  const roleSource = [headline, ...(profile?.experience.map((e) => e.role) ?? [])].join(" ");
+  const profileRoleTerms = tokenizeSearchTerms(roleSource).filter(
+    (t) => !/^(intern|internship|senior|junior|lead|staff|at|and|with)$/.test(t),
+  );
+
+  return {
+    yearsOfExperience,
+    inferredLevel,
+    inferredLocation,
+    profileSkills,
+    profileRoleTerms: [...new Set(profileRoleTerms)].slice(0, 12),
+  };
+}
+
+export type JobSeniorityTier = "entry" | "general" | "senior" | "staff" | "management";
+
+const TITLE_MANAGEMENT_RE =
+  /\b(vp|vice president|director|head of|chief|cto|ceo|engineering manager|eng manager|tech lead manager|tlm|group manager|people manager|manager,\s*(?:software|engineering|platform|ai|ml|product engineering))\b/i;
+const TITLE_STAFF_RE =
+  /\b(staff|principal|distinguished|fellow|architect|chief engineer|tech(?:nical)?\s+lead|team\s+lead|lead\s+(?:software|backend|frontend|full[- ]?stack|ai|ml|platform|systems|infrastructure|devops|data|engineer|developer)|founding\s+head|sde[\s-]*(?:iii|iv|v|3|4|5)\b|swe[\s-]*(?:iii|iv|v|3|4|5)\b|software engineer[\s-]*(?:iii|iv|v|3|4|5)\b|engineer[\s-]*(?:iii|iv|v|3|4|5)\b|l[5678]\b|ic[5678]\b|e[5678]\b)\b/i;
+const TITLE_SENIOR_RE =
+  /\b(senior|sr\.?|snr\.?|sde[\s-]*(?:ii|2)\b|swe[\s-]*(?:ii|2)\b|software engineer[\s-]*(?:ii|2)\b|developer[\s-]*(?:ii|2)\b|mid[-/ ]senior|level\s*2\b|l4\b)\b/i;
+const TITLE_ENTRY_RE =
+  /\b(intern|internship|co-op|new grad|graduate|entry[- ]?level|junior|jr\.?|associate|fresher|early[- ]?career|university|campus|apprentice|trainee|sde[\s-]*(?:i|1)\b|swe[\s-]*(?:i|1)\b|software engineer[\s-]*(?:i|1)\b|engineer[\s-]*(?:i|1)\b|l3\b|ic1\b|ic2\b)\b/i;
+
+/** Extracts minimum required years of experience stated in a job description (null if unspecified). */
+export function extractMinYearsRequired(description: string): number | null {
+  if (!description) return null;
+  const text = description.slice(0, 2500);
+  const patterns = [
+    /(?:minimum(?:\s+of)?|at\s+least|requires?|requiring|with|have|having)\s+(\d{1,2})\s*(?:\+|–|-|to)?\s*(?:\d{1,2}\s*)?years?(?:\s+of)?\s+(?:[\w/+-]+\s+){0,4}(?:experience|exp\b|engineering|development|software|building|working|industry|production|hands-on|professional)/gi,
+    /\b(\d{1,2})\s*\+\s*years?(?:\s+of)?\s+(?:[\w/+-]+\s+){0,4}(?:experience|exp\b|engineering|development|software|building|working|industry|production|hands-on|professional)/gi,
+    /\b(\d{1,2})\s*(?:-|–|to)\s*\d{1,2}\s*years?(?:\s+of)?\s+(?:[\w/+-]+\s+){0,4}(?:experience|exp\b|engineering|development|software|building|working|industry|production|hands-on|professional)/gi,
+  ];
+  let minFound: number | null = null;
+  for (const re of patterns) {
+    for (const m of text.matchAll(re)) {
+      const yrs = Number(m[1]);
+      if (Number.isFinite(yrs) && yrs >= 0 && yrs <= 20) {
+        minFound = minFound === null ? yrs : Math.min(minFound, yrs);
+      }
+    }
+  }
+  return minFound;
+}
+
+export function classifyJobSeniority(
+  title: string,
+  description: string,
+): { tier: JobSeniorityTier; minYears: number | null } {
+  const minYears = extractMinYearsRequired(description);
+  if (TITLE_MANAGEMENT_RE.test(title)) return { tier: "management", minYears };
+  if (TITLE_STAFF_RE.test(title)) return { tier: "staff", minYears };
+  if (TITLE_SENIOR_RE.test(title)) return { tier: "senior", minYears };
+  if (TITLE_ENTRY_RE.test(title)) return { tier: "entry", minYears };
+  return { tier: "general", minYears };
+}
+
+function detectRegions(text: string): Set<RegionKey> {
+  const found = new Set<RegionKey>();
+  for (const [region, re] of Object.entries(REGION_PATTERNS) as [RegionKey, RegExp][]) {
+    if (re.test(text)) found.add(region);
+  }
+  return found;
+}
+
+function detectDescriptionForeignRegions(descHead: string): Set<RegionKey> {
+  const found = new Set<RegionKey>();
+  for (const [region, re] of Object.entries(DESCRIPTION_FOREIGN_RESTRICTION_RE) as [RegionKey, RegExp][]) {
+    if (re.test(descHead)) found.add(region);
+  }
+  return found;
+}
+
+/**
+ * Evaluates whether a job's location matches `targetLocation` (without leaking
+ * "Remote - US", "San Francisco (Remote)", "Remote (Germany)", European boards, etc.).
+ */
+export function evaluateJobLocation(
+  job: Pick<RawJob, "title" | "location" | "remote" | "description"> & { channel?: WideJobChannelId },
+  targetLocation: string,
+  remoteFriendly: boolean,
+): {
+  allowed: boolean;
+  bonus: number;
+  match: "city" | "country-remote" | "country" | "worldwide-remote" | "any";
+} {
+  const targetClean = targetLocation.trim().toLowerCase();
+  if (!targetClean || /^(anywhere|worldwide|global)$/i.test(targetClean)) {
+    return { allowed: true, bonus: remoteFriendly && job.remote ? 6 : 0, match: "any" };
+  }
+
+  const locAndTitle = `${job.location} ${job.title}`.toLowerCase();
+  const locOnly = job.location.trim().toLowerCase();
+  const descHead = job.description.slice(0, 600);
+
+  const targetTokens = tokenizeSearchTerms(targetClean);
+  const expandedCityTokens = new Set<string>(targetTokens);
+  for (const tok of targetTokens) {
+    for (const syn of CITY_SYNONYMS[tok] ?? []) expandedCityTokens.add(syn);
+  }
+  const targetRegions = detectRegions(targetClean);
+  const jobLocRegions = detectRegions(locAndTitle);
+  const jobDescRestrictedRegions = detectDescriptionForeignRegions(descHead);
+
+  // 1. Direct city/token match (e.g. Bengaluru / Bangalore)
+  const exactCityMatch = [...expandedCityTokens].some(
+    (tok) => tok !== "remote" && tok !== "india" && matchesTermInText(locAndTitle, tok),
+  );
+  if (exactCityMatch) {
+    return { allowed: true, bonus: 20, match: "city" };
+  }
+
+  // 2. Same country/region match (e.g. searching Bengaluru -> matches "Remote - India" or "Hyderabad, India")
+  const sameRegionMatch = [...targetRegions].some((r) => jobLocRegions.has(r));
+  if (sameRegionMatch) {
+    if (job.remote) {
+      return { allowed: true, bonus: 16, match: "country-remote" };
+    }
+    return { allowed: true, bonus: 12, match: "country" };
+  }
+
+  // 3. Check if the job explicitly names a DIFFERENT country/region in its location or restriction notice
+  const foreignRegions = new Set<RegionKey>([...jobLocRegions, ...jobDescRestrictedRegions]);
+  for (const tr of targetRegions) foreignRegions.delete(tr);
+
+  // Explicit worldwide/global override ONLY if there is no explicit foreign-only restriction in description
+  const explicitlyGlobal =
+    GLOBAL_REMOTE_RE.test(locAndTitle) && jobDescRestrictedRegions.size === 0;
+
+  if (foreignRegions.size > 0 && !explicitlyGlobal) {
+    // Strictly drop "Remote - US", "San Francisco, CA (Remote)", "Remote (UK)", "Berlin, Germany", etc.
+    return { allowed: false, bonus: 0, match: "any" };
+  }
+
+  // 4. Truly global / unrestricted remote (e.g. "Remote", "Remote · Worldwide", "Anywhere", "Remote (APAC)" for India)
+  const apacFriendly =
+    targetRegions.has("india") && /\b(apac|asia[- ]pacific)\b/i.test(locAndTitle);
+  const isUnrestrictedRemote =
+    job.remote &&
+    (GENERIC_REMOTE_LOC_RE.test(locOnly) ||
+      explicitlyGlobal ||
+      apacFriendly ||
+      (!locOnly && job.remote) ||
+      (job.channel === "x_bookmarks" && !foreignRegions.size));
+
+  if (remoteFriendly && isUnrestrictedRemote) {
+    return { allowed: true, bonus: 8, match: "worldwide-remote" };
+  }
+
+  // Allow user's own saved X bookmarks unless they explicitly state a foreign-only location
+  if (job.channel === "x_bookmarks" && foreignRegions.size === 0) {
+    return { allowed: true, bonus: 4, match: "any" };
+  }
+
+  return { allowed: false, bonus: 0, match: "any" };
+}
 
 export function tokenizeSearchTerms(text: string): string[] {
   return [
@@ -1122,24 +1530,35 @@ export function tokenizeSearchTerms(text: string): string[] {
 }
 
 /**
- * Pure relevance scorer (0–100) comparing a candidate job against the user's query,
- * profile skills, target location/remote preference, and recency window.
+ * Pure relevance scorer (0–99) comparing a candidate job against the user's query,
+ * profile skills & roles, experience/seniority level, strict location/remote fit, and recency window.
  */
 export function scoreWideJobRelevance(
-  job: Pick<RawJob, "title" | "company" | "location" | "remote" | "description" | "tags" | "postedAt">,
+  job: Pick<RawJob, "title" | "company" | "location" | "remote" | "description" | "tags" | "postedAt"> & {
+    channel?: WideJobChannelId;
+  },
   opts: {
     query: string;
     location: string;
     remoteFriendly: boolean;
     profileSkills: readonly string[];
+    profileRoleTerms?: readonly string[];
+    experienceLevel?: ResolvedExperienceLevel;
     timeframe: WideTimeframe;
     nowMs?: number;
   },
-): { score: number; matchedTerms: string[]; passedFilters: boolean } {
+): {
+  score: number;
+  matchedTerms: string[];
+  passedFilters: boolean;
+  rejectReason?: "timeframe" | "location" | "seniority" | "query" | "score";
+  experienceTag?: string;
+  locationMatch?: "city" | "country-remote" | "country" | "worldwide-remote" | "any";
+} {
   const nowMs = opts.nowMs ?? Date.now();
   const maxAgeMs = TIMEFRAME_MS[opts.timeframe];
 
-  // 1. Timeframe filter (keep undated ATS postings when timeframe >= 7d; enforce strict date when postedAt exists)
+  // 1. Timeframe filter (keep undated ATS postings when timeframe >= 3d; enforce strict date when postedAt exists)
   let ageDays: number | null = null;
   if (job.postedAt) {
     const ts = Date.parse(job.postedAt);
@@ -1147,44 +1566,83 @@ export function scoreWideJobRelevance(
       const ageMs = Math.max(0, nowMs - ts);
       ageDays = ageMs / 86_400_000;
       if (maxAgeMs !== null && ageMs > maxAgeMs) {
-        return { score: 0, matchedTerms: [], passedFilters: false };
+        return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "timeframe" };
       }
     }
   } else if (opts.timeframe === "24h") {
-    return { score: 0, matchedTerms: [], passedFilters: false };
+    return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "timeframe" };
   }
 
   const titleLower = job.title.toLowerCase();
-  const bodyLower = `${job.title} ${job.company} ${job.tags.join(" ")} ${job.description.slice(0, 1200)}`.toLowerCase();
-  const locLower = `${job.location} ${job.title}`.toLowerCase();
+  const bodyLower = `${job.title} ${job.company} ${job.tags.join(" ")} ${job.description.slice(0, 1400)}`.toLowerCase();
 
-  // 2. Location filter (when a city/country is specified)
-  const targetLoc = opts.location.trim().toLowerCase();
-  let locationBonus = 0;
-  if (targetLoc) {
-    const targetTokens = tokenizeSearchTerms(targetLoc);
-    const wantsIndia = targetTokens.some((t) => INDIA_ALIASES.includes(t));
-    const directLocMatch =
-      targetTokens.some((t) => locLower.includes(t)) ||
-      (wantsIndia && INDIA_ALIASES.some((alias) => locLower.includes(alias)));
-    const worldwideRemote =
-      job.remote &&
-      !/\b(us only|usa only|united states only|uk only|eu only|canada only|americas only|north america only)\b/i.test(
-        `${job.location} ${job.description.slice(0, 400)}`,
-      );
-
-    if (directLocMatch) {
-      locationBonus = 18;
-    } else if (opts.remoteFriendly && worldwideRemote) {
-      locationBonus = 6;
-    } else {
-      return { score: 0, matchedTerms: [], passedFilters: false };
-    }
-  } else if (opts.remoteFriendly && job.remote) {
-    locationBonus = 6;
+  // 2. Strict Location Filter (eliminates US/EU/UK/Canada/LATAM/German leaks when targeting India/Bengaluru)
+  const locEval = evaluateJobLocation(job, opts.location, opts.remoteFriendly);
+  if (!locEval.allowed) {
+    return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "location" };
   }
 
-  // 3. Query & synonym relevance (heavily weight title matches so irrelevant roles drop cleanly!)
+  // 3. Seniority / Experience Level Filter & Fit Scoring
+  const expLevel: ResolvedExperienceLevel = opts.experienceLevel ?? "any";
+  const queryAsksSenior = /\b(senior|sr\.?|staff|principal|lead|manager|director|architect)\b/i.test(opts.query);
+  const seniority = classifyJobSeniority(job.title, job.description);
+  let seniorityBonus = 0;
+  let experienceTag: string | undefined;
+
+  if (expLevel === "entry" && !queryAsksSenior) {
+    if (seniority.tier === "senior" || seniority.tier === "staff" || seniority.tier === "management") {
+      return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "seniority" };
+    }
+    if (seniority.minYears !== null && seniority.minYears >= 4) {
+      return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "seniority" };
+    }
+    if (seniority.tier === "entry") {
+      seniorityBonus = 12;
+      experienceTag = "Entry / Intern";
+    } else if (seniority.minYears !== null && seniority.minYears <= 2) {
+      seniorityBonus = 11;
+      experienceTag = `${seniority.minYears}+ yrs`;
+    } else if (seniority.minYears === 3) {
+      seniorityBonus = 4;
+      experienceTag = "3 yrs";
+    } else {
+      seniorityBonus = 8;
+      experienceTag = "IC Role";
+    }
+  } else if (expLevel === "mid" && !queryAsksSenior) {
+    if (seniority.tier === "staff" || seniority.tier === "management") {
+      return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "seniority" };
+    }
+    if (seniority.minYears !== null && seniority.minYears >= 7) {
+      return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "seniority" };
+    }
+    if (/\b(intern|internship|co-op)\b/i.test(job.title)) {
+      seniorityBonus = -6;
+      experienceTag = "Intern";
+    } else {
+      seniorityBonus = seniority.tier === "general" ? 10 : 8;
+      experienceTag = seniority.tier === "senior" ? "Mid / Senior" : "Mid-level";
+    }
+  } else if (expLevel === "senior") {
+    if (/\b(intern|internship|co-op|new grad|fresher)\b/i.test(job.title)) {
+      return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "seniority" };
+    }
+    seniorityBonus = seniority.tier === "senior" || seniority.tier === "staff" ? 12 : 6;
+    experienceTag = seniority.tier === "staff" ? "Staff+" : seniority.tier === "senior" ? "Senior" : "IC Role";
+  } else {
+    experienceTag =
+      seniority.tier === "entry"
+        ? "Entry / Intern"
+        : seniority.tier === "senior"
+          ? "Senior"
+          : seniority.tier === "staff"
+            ? "Staff+"
+            : seniority.tier === "management"
+              ? "Manager"
+              : undefined;
+  }
+
+  // 4. Query & Role Relevance (heavily weights title matches + profile role alignment)
   const queryTerms = tokenizeSearchTerms(opts.query);
   const expandedTerms = new Set(queryTerms);
   for (const term of queryTerms) {
@@ -1195,58 +1653,80 @@ export function scoreWideJobRelevance(
   let titleHits = 0;
   let bodyHits = 0;
 
-  // Exact full phrase boost in title
   const cleanQueryLower = opts.query.trim().toLowerCase();
   if (cleanQueryLower.length >= 3 && titleLower.includes(cleanQueryLower)) {
     titleHits += 2.5;
   }
 
   for (const term of expandedTerms) {
-    if (titleLower.includes(term)) {
+    if (matchesTermInText(titleLower, term)) {
       titleHits += queryTerms.includes(term) ? 1.4 : 0.8;
-      matchedTerms.push(term);
-    } else if (bodyLower.includes(term)) {
+      if (!matchedTerms.some((m) => m.toLowerCase() === term)) matchedTerms.push(term);
+    } else if (matchesTermInText(bodyLower, term)) {
       bodyHits += queryTerms.includes(term) ? 0.7 : 0.4;
-      matchedTerms.push(term);
+      if (!matchedTerms.some((m) => m.toLowerCase() === term)) matchedTerms.push(term);
     }
   }
 
   // Must match the user's query (or synonyms) meaningfully — eliminates irrelevant sales/HR/finance roles!
   if (queryTerms.length > 0 && titleHits === 0 && bodyHits < 1.2) {
-    return { score: 0, matchedTerms: [], passedFilters: false };
+    return { score: 0, matchedTerms: [], passedFilters: false, rejectReason: "query" };
   }
 
-  // 4. Profile skills bonus (heavily weighted so roles matching your real Profile + Base Resume stack outrank generic matches)
-  let skillBonus = 0;
-  for (const rawSkill of opts.profileSkills.slice(0, 25)) {
-    const skill = rawSkill.trim().toLowerCase();
-    if (skill.length < 2) continue;
-    const hit =
-      skill.length <= 2
-        ? new RegExp(`(?:^|[^a-z0-9])${skill.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`, "i").test(bodyLower)
-        : bodyLower.includes(skill);
-    if (hit) {
-      skillBonus += 6;
-      if (matchedTerms.length < 6 && !matchedTerms.some((m) => m.toLowerCase() === skill)) {
-        matchedTerms.push(rawSkill);
-      }
+  // Profile role alignment bonus (e.g. Full-Stack, AI Engineer, Backend matching candidate's own experience)
+  let profileRoleBonus = 0;
+  for (const roleTerm of opts.profileRoleTerms ?? []) {
+    if (matchesTermInText(titleLower, roleTerm)) {
+      profileRoleBonus = Math.min(6, profileRoleBonus + 3);
     }
   }
 
-  // 5. Freshness boost (dated fresh postings strongly outrank undated evergreen directory entries)
+  // 5. Profile Skills & Project Stack Bonus (normalized variants + word-boundary matching)
+  const skillVariants = expandSkillVariants(opts.profileSkills).slice(0, 35);
+  let skillBonus = 0;
+  const matchedSkills: string[] = [];
+  for (const skill of skillVariants) {
+    const hitInTitle = skill.patterns.some((p) => matchesTermInText(titleLower, p));
+    const hitInBody = hitInTitle || skill.patterns.some((p) => matchesTermInText(bodyLower, p));
+    if (hitInBody) {
+      skillBonus += hitInTitle ? 8 : 5;
+      matchedSkills.push(skill.display);
+    }
+  }
+
+  // 6. Freshness boost (dated fresh postings edge out older postings without overriding strong profile fit)
   const freshnessBonus =
-    ageDays === null ? 0 : ageDays <= 1 ? 18 : ageDays <= 3 ? 13 : ageDays <= 7 ? 7 : 2;
+    ageDays === null ? 0 : ageDays <= 1 ? 10 : ageDays <= 3 ? 7 : ageDays <= 7 ? 4 : 2;
 
   const queryRatio =
-    queryTerms.length > 0 ? Math.min(1, (titleHits * 0.7 + bodyHits * 0.3) / Math.max(1, Math.min(queryTerms.length, 3))) : 0.5;
-  const rawScore =
-    Math.round(25 + queryRatio * 28 + Math.min(30, skillBonus) + locationBonus + freshnessBonus);
+    queryTerms.length > 0
+      ? Math.min(1, (titleHits * 0.72 + bodyHits * 0.28) / Math.max(1, Math.min(queryTerms.length, 3)))
+      : 0.5;
+
+  const rawScore = Math.round(
+    18 +
+      queryRatio * 20 +
+      profileRoleBonus +
+      Math.min(34, skillBonus) +
+      locEval.bonus +
+      seniorityBonus +
+      freshnessBonus,
+  );
   const score = Math.max(1, Math.min(99, rawScore));
+
+  // Show concrete matched profile skills first, then query terms
+  const displayMatched = [
+    ...matchedSkills,
+    ...matchedTerms.filter((t) => !matchedSkills.some((s) => s.toLowerCase() === t.toLowerCase())),
+  ].slice(0, 6);
 
   return {
     score,
-    matchedTerms: [...new Set(matchedTerms)].slice(0, 5),
-    passedFilters: score >= 45,
+    matchedTerms: displayMatched,
+    passedFilters: score >= 44,
+    rejectReason: score >= 44 ? undefined : "score",
+    experienceTag,
+    locationMatch: locEval.match,
   };
 }
 
@@ -1261,14 +1741,15 @@ function stableJobId(channel: string, url: string): string {
 }
 
 /**
- * Runs a fast, zero-key, relevance-ranked wide job search across up to 11 live public channels.
- * Never fails the entire search if one board times out; silently degrades per channel.
+ * Runs a fast, zero-key, profile-calibrated wide job search across live public ATS & job board channels.
+ * Filters out mismatched seniority (e.g. Senior/Staff/Manager for early-career profiles) and foreign-country
+ * roles, ranking matches strictly by fit to the user's Almanac profile.
  */
 export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJobSearchResponse> {
   const query = input.query.trim() || "Software Engineer";
-  const location = input.location?.trim() ?? "";
   const remoteFriendly = input.remoteFriendly ?? true;
   const timeframe: WideTimeframe = input.timeframe ?? "7d";
+  const requestedLevel: WideExperienceLevel = input.experienceLevel ?? "auto";
   const limit = Math.min(100, Math.max(10, input.limit ?? 60));
   const channels: WideJobChannelId[] =
     input.channels && input.channels.length > 0
@@ -1286,12 +1767,12 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
     loadDismissedKeys("jobs_seen"),
   ]);
 
-  const profileSkills = [
-    ...new Set([
-      ...(profile?.skills.map((s) => s.name).filter(Boolean) ?? []),
-      ...kw.skills,
-    ]),
-  ];
+  const nowMs = Date.now();
+  const profileCtx = inferProfileMatchContext(profile, kw.skills, nowMs);
+  const location = input.location !== undefined ? input.location.trim() : profileCtx.inferredLocation;
+  const appliedLevel: ResolvedExperienceLevel =
+    requestedLevel === "auto" ? profileCtx.inferredLevel : requestedLevel;
+
   const appliedUrls = new Set(
     existingApps.map((a) => a.postingUrl.trim().toLowerCase().replace(/\/+$/, "")),
   );
@@ -1321,25 +1802,35 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
     }),
   );
 
-  const nowMs = Date.now();
   const deduped = new Map<string, WideJobResult>();
   const channelCounts = new Map<WideJobChannelId, number>();
+  let filteredOutSenior = 0;
+  let filteredOutLocation = 0;
 
   for (const { channel, jobs } of settled) {
     for (const job of jobs) {
-      const { score, matchedTerms, passedFilters } = scoreWideJobRelevance(job, {
-        query,
-        location,
-        remoteFriendly,
-        profileSkills,
-        timeframe,
-        nowMs,
-      });
-      if (!passedFilters) continue;
+      const scored = scoreWideJobRelevance(
+        { ...job, channel },
+        {
+          query,
+          location,
+          remoteFriendly,
+          profileSkills: profileCtx.profileSkills,
+          profileRoleTerms: profileCtx.profileRoleTerms,
+          experienceLevel: appliedLevel,
+          timeframe,
+          nowMs,
+        },
+      );
+      if (!scored.passedFilters) {
+        if (scored.rejectReason === "seniority") filteredOutSenior++;
+        else if (scored.rejectReason === "location") filteredOutLocation++;
+        continue;
+      }
 
       const dedupeKey = `${job.company.toLowerCase().replace(/[^a-z0-9]/g, "")}:${job.title.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
       const existing = deduped.get(dedupeKey);
-      if (existing && existing.matchScore >= score) continue;
+      if (existing && existing.matchScore >= scored.score) continue;
 
       const normUrl = job.url.trim().toLowerCase().replace(/\/+$/, "");
       if (dismissedUrls.has(normUrl)) continue;
@@ -1356,10 +1847,12 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
         url: job.url,
         description: job.description,
         tags: job.tags.slice(0, 5),
-        matchScore: score,
-        matchedTerms,
+        matchScore: scored.score,
+        matchedTerms: scored.matchedTerms,
         alreadyInPipeline: appliedUrls.has(normUrl),
         isNew: !seenUrls.has(normUrl) && !appliedUrls.has(normUrl),
+        experienceTag: scored.experienceTag,
+        locationMatch: scored.locationMatch,
       });
     }
   }
@@ -1367,13 +1860,10 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
   const ranked = [...deduped.values()].sort((a, b) => {
     // 1. Push already-applied roles below fresh opportunities
     if (a.alreadyInPipeline !== b.alreadyInPipeline) return a.alreadyInPipeline ? 1 : -1;
-    // 2. Surface unseen jobs ahead of previously seen jobs so the list refreshes daily
-    if (Boolean(a.isNew) !== Boolean(b.isNew)) return a.isNew ? -1 : 1;
-    // 3. Keep dated postings ahead of undated evergreen directory rows
-    const aDated = a.postedAt !== null;
-    const bDated = b.postedAt !== null;
-    if (aDated !== bDated) return aDated ? -1 : 1;
-    // 4. Rank by Profile + Query match score, then newest postedAt
+    // 2. Rank primarily by profile fit score (small +3 nudge for unseen roles & +4 for dated postings)
+    const aRank = a.matchScore + (a.isNew ? 3 : 0) + (a.postedAt ? 4 : 0);
+    const bRank = b.matchScore + (b.isNew ? 3 : 0) + (b.postedAt ? 4 : 0);
+    if (bRank !== aRank) return bRank - aRank;
     if (b.matchScore !== a.matchScore) return b.matchScore - a.matchScore;
     const aTs = a.postedAt ? Date.parse(a.postedAt) : 0;
     const bTs = b.postedAt ? Date.parse(b.postedAt) : 0;
@@ -1384,7 +1874,7 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
     channelCounts.set(item.channel, (channelCounts.get(item.channel) ?? 0) + 1);
   }
 
-  // Keep top results diverse across channels so no single massive ATS board crowds out YC / Ashby / HN / Remote boards
+  // Keep top results diverse across channels so no single massive ATS board crowds out others
   const perChannelCap = Math.max(15, Math.ceil(limit / 3));
   const pickedPerChannel = new Map<WideJobChannelId, number>();
   const diverseTop: WideJobResult[] = [];
@@ -1420,10 +1910,19 @@ export async function runWideJobSearch(input: WideJobSearchInput): Promise<WideJ
     query,
     location,
     timeframe,
+    experienceLevel: requestedLevel,
     totalFound: ranked.length,
     results: finalResults,
     channelStats,
-    profileSkillsUsed: profileSkills.slice(0, 10),
+    profileSkillsUsed: profileCtx.profileSkills.slice(0, 10),
+    profileCalibration: {
+      yearsOfExperience: profileCtx.yearsOfExperience,
+      inferredLevel: profileCtx.inferredLevel,
+      appliedLevel,
+      inferredLocation: profileCtx.inferredLocation,
+      filteredOutSenior,
+      filteredOutLocation,
+    },
     searchedAt: new Date(nowMs).toISOString(),
   };
 }

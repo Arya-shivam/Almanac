@@ -6,6 +6,8 @@ import { loadJobSearchConfig } from "@/lib/job-search/config";
 import { COUNTRIES } from "@/lib/job-search/countries";
 import { loadProfileJobKeywords } from "@/lib/job-search/profile-keywords-data";
 import { defaultSearch, queryFromParams, viewFromParams } from "@/lib/job-search/search";
+import { inferProfileMatchContext } from "@/lib/job-search/wide-search";
+import { loadProfile } from "@/lib/profile-data";
 import { countSearches, listSearches, loadSearch } from "@/lib/posting-searches";
 import { countPostings, listPostings } from "@/lib/postings";
 import { userTimeZone } from "@/lib/time-zone";
@@ -31,7 +33,11 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const mode = typeof params.mode === "string" ? params.mode : "";
 
   if (!mode && view === "search" && !searchId && !typed) {
-    const profileKeywords = await loadProfileJobKeywords();
+    const [profileKeywords, profile] = await Promise.all([
+      loadProfileJobKeywords(),
+      loadProfile().catch(() => null),
+    ]);
+    const profileCtx = inferProfileMatchContext(profile, profileKeywords.skills);
     // Derive a clean concise role title (avoid dumping 6 concatenated skills into the search box)
     const cleanRole =
       profileKeywords.query.split(/\s+/).length <= 4 && profileKeywords.query.trim()
@@ -40,7 +46,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     return (
       <WideJobsScreen
         defaultQuery={cleanRole}
-        defaultLocation={profileKeywords.city || "Bengaluru"}
+        defaultLocation={profileKeywords.city || profileCtx.inferredLocation || "Bengaluru"}
         hasMonidOption
         hasClassicOption={config.source !== null}
       />

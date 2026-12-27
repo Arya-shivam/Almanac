@@ -26,6 +26,7 @@ export const runWideJobSearchAction = action(
     location: z.string().trim().max(120).optional(),
     remoteFriendly: z.boolean().optional(),
     timeframe: z.enum(["24h", "3d", "7d", "30d", "any"]).optional(),
+    experienceLevel: z.enum(["auto", "entry", "mid", "senior", "any"]).optional(),
     channels: z.array(z.enum(CHANNEL_IDS)).min(1).optional(),
     limit: z.number().int().min(10).max(100).optional(),
   }),
