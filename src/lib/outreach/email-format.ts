@@ -234,3 +234,131 @@ export function pickBestComplexProject(
 
   return best?.project ?? null;
 }
+
+const JD_EXTRA_TECH_TERMS = [
+  "Python", "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "FastAPI", "NestJS",
+  "PostgreSQL", "Postgres", "SQL", "Redis", "MongoDB", "SQLite", "pgvector", "Docker",
+  "Kubernetes", "AWS", "GCP", "Rust", "Go", "Golang", "Java", "GraphQL", "REST APIs",
+  "Microservices", "RAG", "LLM", "AI Agents", "Multi-Tenant", "CI/CD", "GitHub Actions",
+  "Pydantic", "SQLAlchemy", "Tailwind", "Prisma", "LangChain", "LangGraph", "ONNX",
+  "WebSockets", "Nginx", "Linux", "Distributed Systems", "Full-Stack", "Backend", "Frontend",
+];
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesKeyword(haystackLower: string, termLower: string): boolean {
+  if (!termLower || termLower.length < 2) return false;
+  if (termLower.length <= 4 || /^[a-z0-9]+$/.test(termLower)) {
+    return new RegExp(`(?:^|[^a-z0-9+#.])${escapeRegex(termLower)}(?:$|[^a-z0-9+#])`, "i").test(haystackLower);
+  }
+  return haystackLower.includes(termLower);
+}
+
+function skillVariants(raw: string): { display: string; patterns: string[] } | null {
+  const trimmed = raw.trim();
+  if (trimmed.length < 2) return null;
+  const parenMatch = /^([^(]+)\(([^)]+)\)$/.exec(trimmed);
+  const base = (parenMatch ? parenMatch[1]! : trimmed).trim();
+  const display = base.replace(/\s+\d+(?:\.\d+)?$/, "").trim() || base;
+  const key = display.toLowerCase();
+  const patterns = new Set<string>([trimmed.toLowerCase(), base.toLowerCase(), key]);
+  if (parenMatch?.[2]) {
+    for (const part of parenMatch[2].split(/[,/|]+/)) {
+      const clean = part.trim().toLowerCase();
+      if (clean.length >= 2 && clean !== "orm") patterns.add(clean);
+    }
+  }
+  if (key === "postgresql") patterns.add("postgres");
+  if (key === "next.js") patterns.add("nextjs");
+  if (key === "node.js") patterns.add("nodejs");
+  if (key === "rest apis") {
+    patterns.add("rest api");
+    patterns.add("restful");
+  }
+  if (key === "multi-tenant") patterns.add("multitenant");
+  if (key === "ai agents") {
+    patterns.add("ai agent");
+    patterns.add("agentic");
+  }
+  return { display, patterns: [...patterns].filter((p) => p.length >= 2) };
+}
+
+/**
+ * Extracts verified keyword overlap between a pasted Job Description and the candidate's
+ * real profile (skills, experience, and projects), plus any explicit subject/logistics hints.
+ */
+export function extractJdKeywordOverlap(
+  jdText: string,
+  profile: ProfileData,
+): {
+  matchedKeywords: string[];
+  requiredSubjectHint: string | null;
+  logisticsRequested: string[];
+} {
+  const jd = jdText.trim();
+  if (!jd) return { matchedKeywords: [], requiredSubjectHint: null, logisticsRequested: [] };
+
+  const jdLower = jd.toLowerCase();
+  const profileCorpus = [
+    profile.basics.headline,
+    profile.basics.summary,
+    ...profile.experience.map((e) => `${e.role} ${e.bullets}`),
+    ...profile.projects.map((p) => `${p.name} ${p.bullets}`),
+    ...profile.facts.map((f) => f.text),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  const candidateTerms: { display: string; patterns: string[] }[] = [];
+  const seen = new Set<string>();
+
+  for (const s of profile.skills) {
+    const v = skillVariants(s.name);
+    if (!v) continue;
+    const key = v.display.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidateTerms.push(v);
+  }
+
+  for (const term of JD_EXTRA_TECH_TERMS) {
+    const v = skillVariants(term);
+    if (!v) continue;
+    const key = v.display.toLowerCase();
+    if (seen.has(key)) continue;
+    if (v.patterns.some((p) => matchesKeyword(profileCorpus, p))) {
+      seen.add(key);
+      candidateTerms.push(v);
+    }
+  }
+
+  const matchedKeywords: string[] = [];
+  for (const item of candidateTerms) {
+    if (item.patterns.some((p) => matchesKeyword(jdLower, p))) {
+      matchedKeywords.push(item.display);
+    }
+  }
+
+  const subjectMatch =
+    /(?:subject(?:\s+line)?(?:\s*[:=-]|\s+should\s+be|\s+as)\s*["“]?([^\n"”]{4,90})["”]?)/i.exec(jd);
+  const requiredSubjectHint = subjectMatch?.[1]?.trim() ?? null;
+
+  const logisticsRequested: string[] = [];
+  if (/\b(notice period|earliest start|joining date|availability)\b/i.test(jd)) {
+    logisticsRequested.push("notice period / availability");
+  }
+  if (/\b(in[- ]?office|onsite|on[- ]?site|hybrid|days?\s+(?:a|per)\s+week|relocat)/i.test(jd)) {
+    logisticsRequested.push("location / office attendance");
+  }
+  if (/\b(expected (?:ctc|salary|compensation)|current ctc)\b/i.test(jd)) {
+    logisticsRequested.push("compensation expectations");
+  }
+
+  return {
+    matchedKeywords: matchedKeywords.slice(0, 14),
+    requiredSubjectHint,
+    logisticsRequested,
+  };
+}

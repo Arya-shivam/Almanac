@@ -20,6 +20,7 @@ import { syncLearningHistory } from "@/lib/learning/sync";
 import { loadOutreachLinkExtras } from "@/lib/outreach/drip-engine";
 import {
   COLD_EMAIL_FORMAT_SYSTEM_PROMPT,
+  extractJdKeywordOverlap,
   outreachLinksForPrompt,
   outreachSignature,
   pickBestComplexProject,
@@ -378,6 +379,8 @@ export const deleteColdEmailAction = action(z.object({ id: z.string().min(1) }),
 const coldDraftSchema = z.object({
   subject: z.string(),
   body: z.string(),
+  inferredCompany: z.string().optional().default(""),
+  inferredRole: z.string().optional().default(""),
 });
 
 export const draftColdEmailAiAction = action(
@@ -386,15 +389,19 @@ export const draftColdEmailAiAction = action(
     company: cappedText(150).default(""),
     role: cappedText(150).default(""),
     context: cappedText(5_000).default(""),
+    jobDescription: cappedText(12_000).default(""),
   }),
-  async ({ toName, company, role, context }) => {
+  async ({ toName, company, role, context, jobDescription }) => {
     if (!(await isAiConfigured())) {
       throw new ActionError("Configure an AI provider in Settings → AI provider first.");
     }
     const [provider, profile] = await Promise.all([getAiProvider(), loadProfile()]);
     const linkExtras = await loadOutreachLinkExtras(profile);
     const linksBlock = outreachLinksForPrompt(profile, linkExtras);
-    const bestProject = pickBestComplexProject(profile, [company, role, context].filter(Boolean).join(" "));
+    const combinedTarget = [company, role, jobDescription, context].filter(Boolean).join("\n");
+    const bestProject = pickBestComplexProject(profile, combinedTarget);
+    const jdOverlap = extractJdKeywordOverlap(jobDescription || context, profile);
+
     const answer = await provider.complete({
       system: COLD_EMAIL_FORMAT_SYSTEM_PROMPT,
       messages: [
@@ -406,7 +413,16 @@ export const draftColdEmailAiAction = action(
             role && `Target role: ${role}`,
             bestProject &&
               `Recommended flagship complex build to highlight first: ${bestProject.name}${bestProject.link ? ` (${bestProject.link})` : ""} — ${bestProject.summary}`,
-            context && `Job / Lead context (check for any details requested):\n${context}`,
+            jdOverlap.matchedKeywords.length > 0 &&
+              `Verified JD keyword overlap (naturally weave these matching skills/stack terms from the candidate's real work into the email): ${jdOverlap.matchedKeywords.join(", ")}`,
+            jdOverlap.requiredSubjectHint &&
+              `Required subject line hint found in posting: ${jdOverlap.requiredSubjectHint}`,
+            jdOverlap.logisticsRequested.length > 0 &&
+              `Logistics asked in posting (answer briefly ONLY if supported by profile): ${jdOverlap.logisticsRequested.join(", ")}`,
+            jobDescription && `Full Job Description (extract company/role if not given above, mirror relevant requirements honestly):\n${jobDescription}`,
+            context && `Additional lead context:\n${context}`,
+            (!company || !role) &&
+              "Also fill inferredCompany and inferredRole from the JD/context if clearly stated, else leave them empty.",
             `Candidate profile:\n${profileForPrompt(profile)}`,
             linksBlock && `Candidate verified links (use only these URLs, never invent others):\n${linksBlock}`,
           ]
@@ -419,7 +435,13 @@ export const draftColdEmailAiAction = action(
       creativity: "BALANCED",
       effort: "low",
     });
-    return { subject: answer.subject.trim(), body: withSignature(answer.body, outreachSignature(profile, linkExtras)) };
+    return {
+      subject: answer.subject.trim(),
+      body: withSignature(answer.body, outreachSignature(profile, linkExtras)),
+      matchedKeywords: jdOverlap.matchedKeywords,
+      inferredCompany: !company ? answer.inferredCompany.trim().slice(0, 150) : "",
+      inferredRole: !role ? answer.inferredRole.trim().slice(0, 150) : "",
+    };
   },
 );
 

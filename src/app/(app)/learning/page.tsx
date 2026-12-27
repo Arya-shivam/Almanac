@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 
 import { BookmarkStatus, DigestKind } from "@/generated/prisma/enums";
 import { loadChromeTabsSnapshot } from "@/lib/chrome/open-tabs";
+import { loadDailyChecklistSnapshot } from "@/lib/daily-checklist";
 import { defaultChromeHistoryPath, listChromeProfiles, type ChromeVisit } from "@/lib/learning/chrome-history";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
+import { userTimeZone } from "@/lib/time-zone";
 
 import { LearningScreen } from "./learning-screen";
 
@@ -13,7 +15,8 @@ export const metadata: Metadata = { title: "Learning" };
 const STUDY_BOOKMARK_CATEGORIES = ["article", "tutorial", "repo", "tool", "learning"];
 
 export default async function LearningPage() {
-  const [digestRow, goals, resources, studyBookmarks, settings, chromeProfiles, chromeTabs] = await Promise.all([
+  const timeZone = await userTimeZone();
+  const [digestRow, goals, resources, studyBookmarks, settings, chromeProfiles, chromeTabs, dailyChecklist] = await Promise.all([
     prisma.dailyDigest.findFirst({ where: { kind: DigestKind.LEARNING }, orderBy: { day: "desc" } }),
     prisma.learningGoal.findMany({ orderBy: [{ done: "asc" }, { sort: "asc" }, { createdAt: "desc" }] }),
     prisma.learningResource.findMany({ orderBy: { createdAt: "asc" } }),
@@ -36,6 +39,7 @@ export default async function LearningPage() {
     loadSettings(),
     listChromeProfiles(),
     loadChromeTabsSnapshot().catch(() => null),
+    loadDailyChecklistSnapshot(timeZone).catch(() => null),
   ]);
 
   const bullets = (digestRow?.bullets ?? {}) as {
@@ -86,6 +90,7 @@ export default async function LearningPage() {
       }))}
       studyBookmarks={studyBookmarks}
       openStudyTabs={chromeTabs?.studyTabs ?? []}
+      dailyChecklist={dailyChecklist}
     />
   );
 }

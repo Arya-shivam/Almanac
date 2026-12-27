@@ -24,6 +24,7 @@ import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { ProgressBar } from "@/components/base/progress/progress";
 import { Tab, TabList, TabPanel, Tabs } from "@/components/base/tabs/tabs";
+import { DailyChecklistCard } from "@/components/daily-checklist-card";
 import { PAGE_CONTAINER_CLASS, PageHeader } from "@/components/page-header";
 import { SyncRangePicker } from "@/components/sync-range-picker";
 import { toast, toastResult } from "@/components/toast";
@@ -41,6 +42,7 @@ import {
   updateBookmarkStatusAction,
 } from "@/lib/daily-briefing/actions";
 import type { OpenChromeTab } from "@/lib/chrome/open-tabs";
+import type { DailyChecklistSnapshot } from "@/lib/daily-checklist";
 import type { ChromeProfileInfo, ChromeVisit } from "@/lib/learning/chrome-history";
 import type { SyncRangeInput } from "@/lib/sync-range";
 import { cx } from "@/utils/cx";
@@ -115,6 +117,7 @@ export function LearningScreen({
   resources,
   studyBookmarks = [],
   openStudyTabs = [],
+  dailyChecklist = null,
 }: {
   digest: LearningDigestView | null;
   chromeProfiles: ChromeProfileInfo[];
@@ -123,6 +126,7 @@ export function LearningScreen({
   resources: ResourceView[];
   studyBookmarks?: StudyBookmarkView[];
   openStudyTabs?: OpenChromeTab[];
+  dailyChecklist?: DailyChecklistSnapshot | null;
 }) {
   const router = useRouter();
   const [busy, startBusy] = useTransition();
@@ -259,6 +263,8 @@ export function LearningScreen({
 
           {/* TAB 1: FOCUS & GOALS */}
           <TabPanel id="focus" className="flex flex-col gap-5">
+            {dailyChecklist && <DailyChecklistCard initial={dailyChecklist} defaultCalendarOpen />}
+
             {digest?.suggestedNextStep && (
               <section className="ai-gemini-border ai-gemini-surface-secondary flex items-start gap-3 rounded-2xl px-5 py-4">
                 <span className="neu-icon-tile mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-button-default bg-background-primary-default text-text-accent">

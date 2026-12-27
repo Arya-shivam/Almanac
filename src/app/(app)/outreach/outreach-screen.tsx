@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Building2, Briefcase, CheckCircle2, Mail, Paperclip, PenLine, RefreshCw, Send, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, Building2, Briefcase, CheckCircle2, FileText, Mail, Paperclip, PenLine, RefreshCw, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
@@ -68,6 +68,8 @@ type ComposerState = {
   company: string;
   role: string;
   context: string;
+  jobDescription: string;
+  matchedKeywords: string[];
   subject: string;
   body: string;
   followUpDays: number;
@@ -132,6 +134,8 @@ function emptyComposer(
     company: prefill?.company ?? "",
     role: prefill?.role ?? "",
     context: prefill?.context ?? "",
+    jobDescription: "",
+    matchedKeywords: [],
     subject: "",
     body: "",
     followUpDays: 4,
@@ -191,6 +195,7 @@ export function OutreachScreen({
   const [sendingFollowUpId, setSendingFollowUpId] = useState<string | null>(null);
   const [followedUpAtById, setFollowedUpAtById] = useState<Record<string, string>>({});
   const [showSourcePost, setShowSourcePost] = useState(true);
+  const [showJdBox, setShowJdBox] = useState(true);
 
   const defaultAccountId = accounts.find((a) => a.isPrimary)?.id ?? accounts[0]?.id ?? "";
   const hasPrefill = Boolean(prefill.toEmail || prefill.context || prefill.company || prefill.role);
@@ -205,6 +210,7 @@ export function OutreachScreen({
 
   const openBlankComposer = () => {
     setComposer(emptyComposer(defaultAccountId));
+    setShowJdBox(true);
     setComposerOpen(true);
   };
 
@@ -216,12 +222,15 @@ export function OutreachScreen({
       company: seed.company,
       role: seed.role,
       context: seed.context.slice(0, 1900),
+      jobDescription: "",
+      matchedKeywords: [],
       subject: seed.subject,
       body: seed.body,
       followUpDays: 4,
       attachBaseResume: true,
       markBookmarkDone: false,
     });
+    setShowJdBox(false);
     setComposerOpen(true);
   };
 
@@ -260,6 +269,8 @@ export function OutreachScreen({
       company,
       role,
       context: contextParts.join("\n").slice(0, 1900),
+      jobDescription: "",
+      matchedKeywords: [],
       subject: defaultSubjectForEntry(company, role),
       body: "",
       followUpDays: 4,
@@ -267,6 +278,7 @@ export function OutreachScreen({
       markBookmarkDone: !isMultiCompany,
     });
     setShowSourcePost(true);
+    setShowJdBox(false);
     setComposerOpen(true);
   };
 
@@ -332,12 +344,15 @@ export function OutreachScreen({
       company: record.company,
       role: record.role,
       context: record.notes,
+      jobDescription: "",
+      matchedKeywords: [],
       subject: record.subject,
       body: record.body,
       followUpDays: 4,
       attachBaseResume: true,
       markBookmarkDone: false,
     });
+    setShowJdBox(false);
     setComposerOpen(true);
   };
 
@@ -348,10 +363,21 @@ export function OutreachScreen({
         company: composer.company,
         role: composer.role,
         context: composer.context,
+        jobDescription: composer.jobDescription,
       });
       const checked = toastResult(res);
       if (checked.ok && checked.data) {
-        patchComposer({ subject: checked.data.subject, body: checked.data.body });
+        patchComposer({
+          subject: checked.data.subject,
+          body: checked.data.body,
+          matchedKeywords: checked.data.matchedKeywords ?? [],
+          ...(checked.data.inferredCompany && !composer.company.trim()
+            ? { company: checked.data.inferredCompany }
+            : {}),
+          ...(checked.data.inferredRole && !composer.role.trim()
+            ? { role: checked.data.inferredRole }
+            : {}),
+        });
       }
     });
 
@@ -366,7 +392,10 @@ export function OutreachScreen({
         role: composer.role.trim(),
         subject: composer.subject.trim(),
         body: composer.body.trim(),
-        notes: composer.context.trim().slice(0, 5_000),
+        notes: [composer.context.trim(), composer.jobDescription.trim() ? `JD:\n${composer.jobDescription.trim()}` : ""]
+          .filter(Boolean)
+          .join("\n\n")
+          .slice(0, 5_000),
       };
       const res = composer.draftId
         ? await updateColdEmailAction({ id: composer.draftId, ...payload })
@@ -396,7 +425,10 @@ export function OutreachScreen({
         role: composer.role.trim(),
         subject: composer.subject.trim(),
         body: composer.body.trim(),
-        notes: composer.context.trim().slice(0, 5_000),
+        notes: [composer.context.trim(), composer.jobDescription.trim() ? `JD:\n${composer.jobDescription.trim()}` : ""]
+          .filter(Boolean)
+          .join("\n\n")
+          .slice(0, 5_000),
         followUpDays: composer.followUpDays,
         attachBaseResume: composer.attachBaseResume,
         ...(composer.sourceLead ? { bookmarkId: composer.sourceLead.bookmarkId, markBookmarkDone: composer.markBookmarkDone } : {}),
@@ -1113,12 +1145,78 @@ export function OutreachScreen({
               </Select>
             </div>
 
+            {/* Paste Job Description (JD) for AI keyword matching & layout tailoring */}
+            <div className="flex flex-col gap-2 rounded-control border border-line bg-canvas/80 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowJdBox((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink hover:text-primary-text"
+                >
+                  <FileText size={13} className="text-primary-text" aria-hidden="true" />
+                  <span>Job Description (optional — for AI keyword matching)</span>
+                  {composer.jobDescription.trim() && (
+                    <span className="rounded-full bg-selected px-2 py-0.5 text-[10px] font-medium text-primary-text">
+                      {composer.jobDescription.trim().length.toLocaleString()} chars
+                    </span>
+                  )}
+                </button>
+                <div className="flex items-center gap-2">
+                  {composer.jobDescription.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => patchComposer({ jobDescription: "", matchedKeywords: [] })}
+                      className="text-xs text-muted hover:text-ink"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowJdBox((v) => !v)}
+                    className="text-xs font-medium text-muted hover:text-ink"
+                  >
+                    {showJdBox ? "Hide" : "Paste JD"}
+                  </button>
+                </div>
+              </div>
+
+              {showJdBox && (
+                <div className="flex flex-col gap-2">
+                  <Textarea
+                    aria-label="Job Description"
+                    rows={4}
+                    placeholder="Paste the job description here — AI will pull matching keywords from your profile & projects and draft in your tldr; cold-email layout…"
+                    value={composer.jobDescription}
+                    onChange={(e) => patchComposer({ jobDescription: e.target.value })}
+                  />
+                  {composer.matchedKeywords.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-muted">Matched from JD:</span>
+                      {composer.matchedKeywords.map((kw) => (
+                        <span
+                          key={kw}
+                          className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                        >
+                          {kw}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-label text-muted">Email copy</span>
               {aiReady && (
                 <Button variant="secondary" size="sm" onClick={draftWithAi} disabled={drafting || busy}>
                   <Sparkles size={13} className="mr-1.5" />
-                  {drafting ? "Drafting…" : "Draft with AI from profile"}
+                  {drafting
+                    ? "Drafting…"
+                    : composer.jobDescription.trim()
+                      ? "Draft matched email from JD"
+                      : "Draft with AI from profile"}
                 </Button>
               )}
             </div>

@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Counter } from "@/components/base/badges/counter";
 import { ButtonLink } from "@/components/base/buttons/button";
 import { LinkButton } from "@/components/base/buttons/link-button";
+import { DailyChecklistCard } from "@/components/daily-checklist-card";
 import { PAGE_CONTAINER_CLASS, PageBar } from "@/components/page-header";
 import { PageBarIcon } from "@/components/page-bar-icon";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -18,6 +19,7 @@ import type { FollowUpDraft, InterviewPrepPack } from "@/lib/automation/career-a
 import type { WeekendPick } from "@/lib/automation/tools-arsenal";
 import type { OpenChromeTab } from "@/lib/chrome/open-tabs";
 import type { MorningBriefingData } from "@/lib/daily-briefing/data";
+import type { DailyChecklistSnapshot } from "@/lib/daily-checklist";
 import { DEFAULT_QUIET_DAYS, type DashboardFigures } from "@/lib/dashboard";
 import type { DayPeriod } from "@/lib/greeting";
 import { STATUSES } from "@/lib/status";
@@ -86,6 +88,7 @@ export function Dashboard({
   quietDays = DEFAULT_QUIET_DAYS,
   empty,
   briefing,
+  dailyChecklist,
   staleJobTabs = [],
   followUpDrafts = [],
   interviewPacks = [],
@@ -103,6 +106,8 @@ export function Dashboard({
   empty: boolean;
   /** Segregated daily hub data: work, inbox, learning, bookmarks. */
   briefing?: MorningBriefingData;
+  /** Daily 90-day sprint checklist + weekly OA/mock targets. */
+  dailyChecklist?: DailyChecklistSnapshot | null;
   /** Open job-related Chrome tabs sitting >= 4 hours without applying. */
   staleJobTabs?: OpenChromeTab[];
   /** Pre-drafted follow-up emails for quiet applications and due cold outreach. */
@@ -168,9 +173,16 @@ export function Dashboard({
               hasRightRail && "xl:grid-cols-[minmax(0,1fr)_360px]",
             )}
           >
-            {/* LEFT: 80% Core Focus (Action Queue, Jobs Pipeline Pulse, Learning Focus) */}
+            {/* LEFT: 80% Core Focus (Daily Sprint Checklist, Action Queue, Jobs Pipeline Pulse, Learning Focus) */}
             <div className="flex min-w-0 flex-col gap-5">
-              <SectionEyebrow index="01" label="Priority Queue" />
+              {dailyChecklist && (
+                <>
+                  <SectionEyebrow index="01" label="Daily Sprint · 90-Day Goal" />
+                  <DailyChecklistCard initial={dailyChecklist} compact />
+                </>
+              )}
+
+              <SectionEyebrow index={dailyChecklist ? "02" : "01"} label="Priority Queue" />
               {empty && todos.length === 0 ? (
                 <Welcome />
               ) : (
@@ -188,7 +200,7 @@ export function Dashboard({
 
               {empty && todos.length > 0 && <Welcome />}
 
-              <SectionEyebrow index="02" label="Core Focus · Jobs & Learning" />
+              <SectionEyebrow index={dailyChecklist ? "03" : "02"} label="Core Focus · Jobs & Learning" />
               <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
                 <JobPipelinePulse figures={figures} empty={empty} />
                 {briefing ? (
@@ -202,7 +214,7 @@ export function Dashboard({
             {/* RIGHT: 20% Passive Segregated Summaries + Weekend Arsenal + Calendar */}
             {hasRightRail && (
               <aside className="flex min-w-0 flex-col gap-5">
-                <SectionEyebrow index="03" label="30-Second Passive Digest" />
+                <SectionEyebrow index={dailyChecklist ? "04" : "03"} label="30-Second Passive Digest" />
                 {briefing && <SignalsDigestRail data={briefing} />}
                 <WeekendArsenalRailCard picks={weekendPicks} />
                 {calendar}
