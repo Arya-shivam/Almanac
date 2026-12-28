@@ -1,6 +1,7 @@
 /** The settings sections, in order (PRD §6.8). */
 export const SETTINGS_SECTIONS = [
   { id: "accounts", label: "Connected accounts" },
+  { id: "appearance", label: "Appearance" },
   { id: "ai", label: "AI provider" },
   { id: "jobs", label: "Job search" },
   { id: "documents", label: "Documents" },

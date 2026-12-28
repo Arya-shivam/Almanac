@@ -5,8 +5,8 @@ import { cx } from "@/utils/cx";
 import { HubSubnav } from "./hub-subnav";
 import { PageBarIcon } from "./page-bar-icon";
 
-/** Shared fluid content wrapper so every header and screen body share identical left/right edges. */
-export const PAGE_CONTAINER_CLASS = "mx-auto w-full max-w-[1440px] px-5 sm:px-7 lg:px-8";
+/** Shared fluid content wrapper so every header and screen body fill full-screen width cleanly without excess side margins. */
+export const PAGE_CONTAINER_CLASS = "w-full px-4 sm:px-6 lg:px-7";
 
 export type PageHeaderProps = {
   title: ReactNode;

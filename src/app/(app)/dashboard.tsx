@@ -170,7 +170,7 @@ export function Dashboard({
           <div
             className={cx(
               "grid grid-cols-1 items-start gap-6",
-              hasRightRail && "xl:grid-cols-[minmax(0,1fr)_360px]",
+              hasRightRail && "xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_400px]",
             )}
           >
             {/* LEFT: 80% Core Focus (Daily Sprint Checklist, Action Queue, Jobs Pipeline Pulse, Learning Focus) */}

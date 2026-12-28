@@ -22,7 +22,7 @@ export function HubSubnav({ className }: { className?: string }) {
     <div className={cx("border-b border-separator-border bg-transparent", className)}>
       <nav
         aria-label={`${hub.id} sections`}
-        className="mx-auto flex w-full max-w-[1440px] items-center gap-1 overflow-x-auto px-5 sm:px-7 lg:px-8"
+        className="flex w-full items-center gap-1 overflow-x-auto px-4 sm:px-6 lg:px-7"
       >
         {hub.tabs.map((tab) => {
           const active = tab.isActive(pathname);

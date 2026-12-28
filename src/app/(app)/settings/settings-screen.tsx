@@ -41,7 +41,7 @@ export function SettingsScreen({ section, children }: { section: SettingsSection
                 </Link>
               ))}
             </nav>
-            <div className="flex max-w-[760px] min-w-0 flex-[999_1_420px] flex-col gap-5">{children}</div>
+            <div className="flex max-w-[920px] min-w-0 flex-[999_1_420px] flex-col gap-5">{children}</div>
           </div>
         </PageContainer>
       </PageHeader>

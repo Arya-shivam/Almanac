@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import { loadAiConfig, loadAiSettingsView } from "@/lib/ai/config";
 import { loadJevSettingsView } from "@/lib/ai/jev";
@@ -28,10 +28,17 @@ import { prisma } from "@/lib/prisma";
 import { loadProfileName } from "@/lib/profile-data";
 import { secretState, X_COOKIE_AUTH_TOKEN, X_COOKIE_CT0 } from "@/lib/secrets";
 import { loadSettings } from "@/lib/settings-data";
+import {
+  BACKDROP_SHADER_COOKIE,
+  COLOR_SCHEME_COOKIE,
+  parseBackdropShader,
+  parseColorScheme,
+} from "@/lib/ui-preferences";
 import { availableUpdate } from "@/lib/update-check";
 import { USAGE_PING_HOST, usagePingChoice } from "@/lib/usage-ping";
 
 import { AccountConnections } from "./account-connections";
+import { AppearanceSection } from "./appearance-section";
 import { AiBehaviour } from "./ai-behaviour";
 import { AiProviderSection } from "./ai-provider-section";
 import { DataSection } from "./data-section";
@@ -53,7 +60,9 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const params = await searchParams;
   const section = settingsSectionFromParam(params.section ?? (isDesktopMode() ? "accounts" : undefined));
-  const settings = await loadSettings();
+  const [settings, jar] = await Promise.all([loadSettings(), cookies()]);
+  const colorScheme = parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value);
+  const backdropShader = parseBackdropShader(jar.get(BACKDROP_SHADER_COOKIE)?.value);
 
   const githubInstallUrl = env.DOSSIER_DESKTOP_GITHUB_APP_SLUG
     ? `https://github.com/apps/${env.DOSSIER_DESKTOP_GITHUB_APP_SLUG}/installations/new`
@@ -72,6 +81,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           xConnected={secretState(X_COOKIE_CT0, settings.xCookieCt0Enc) === "set"
             && secretState(X_COOKIE_AUTH_TOKEN, settings.xCookieAuthTokenEnc) === "set"}
         />
+      ) : section === "appearance" ? (
+        <AppearanceSection initialScheme={colorScheme} initialPreset={backdropShader} />
       ) : section === "ai" ? (
         <>
           <AiProviderSection initial={await loadAiSettingsView()} codexProfiles={await listCodexProfiles()} />
@@ -286,6 +297,8 @@ async function aboutFacts(): Promise<AboutFacts> {
 
 /** The usage ping's switch in About (#172): the answer in effect, who gave it, and the install ID. */
 async function usagePingView(): Promise<UsagePingView> {
-  const settings = await loadSettings();
+  const [settings, jar] = await Promise.all([loadSettings(), cookies()]);
+  const colorScheme = parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value);
+  const backdropShader = parseBackdropShader(jar.get(BACKDROP_SHADER_COOKIE)?.value);
   return { host: USAGE_PING_HOST, ...usagePingChoice(settings), id: settings.usagePingId, production: process.env.NODE_ENV === "production" };
 }

@@ -21,9 +21,15 @@ function subscribe(listener: () => void) {
     applyDarkClass(currentScheme());
     listener();
   };
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "data-theme"],
+  });
   query.addEventListener("change", onMediaChange);
   listeners.add(listener);
   return () => {
+    observer.disconnect();
     query.removeEventListener("change", onMediaChange);
     listeners.delete(listener);
   };

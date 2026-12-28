@@ -9,7 +9,9 @@ import { inboxCount } from "@/lib/google/inbox-data";
 import { loadProfileName } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 import {
+  BACKDROP_SHADER_COOKIE,
   COLOR_SCHEME_COOKIE,
+  parseBackdropShader,
   parseColorScheme,
   parseSidebarCollapsed,
   SIDEBAR_COOKIE,
@@ -45,12 +47,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ]);
   const userName = name.trim() || "New user";
   const colorScheme = parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value);
+  const backdropShader = parseBackdropShader(jar.get(BACKDROP_SHADER_COOKIE)?.value);
 
   return (
     <div className="almanac-shell relative flex min-h-screen bg-transparent">
       <AlmanacBootSplash />
       <AutomationNotifier desktopMode={isDesktopMode()} />
-      <ShaderBackdrop serverScheme={colorScheme} />
+      <ShaderBackdrop serverScheme={colorScheme} serverPreset={backdropShader} />
       <a
         href="#main"
         className="fixed top-3 left-3 z-50 -translate-y-[200%] rounded-control bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:text-on-primary focus:translate-y-0"
@@ -64,6 +67,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         collapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)}
         counts={waiting > 0 ? { "/signals": waiting } : undefined}
         colorScheme={colorScheme}
+        backdropShader={backdropShader}
         desktopMode={isDesktopMode()}
       />
       <div className="almanac-main-wrap relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">

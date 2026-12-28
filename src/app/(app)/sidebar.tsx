@@ -4,8 +4,9 @@ import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
 import { signOut } from "@/lib/auth/actions";
 import type { Release } from "@/lib/releases";
-import type { ColorScheme } from "@/lib/ui-preferences";
+import type { BackdropShader, ColorScheme } from "@/lib/ui-preferences";
 
+import { BackdropToggle } from "./backdrop-toggle";
 import { NavLinks } from "./nav-links";
 import { RepositoryLink } from "./repository-link";
 import { SidebarFrame } from "./sidebar-frame";
@@ -29,6 +30,7 @@ export function Sidebar({
   currentVersion,
   collapsed,
   colorScheme,
+  backdropShader,
   counts,
   desktopMode = false,
 }: {
@@ -37,6 +39,7 @@ export function Sidebar({
   currentVersion: string;
   collapsed: boolean;
   colorScheme?: ColorScheme;
+  backdropShader?: BackdropShader;
   counts?: Record<string, number>;
   desktopMode?: boolean;
 }) {
@@ -80,6 +83,7 @@ export function Sidebar({
       <div className="flex flex-col gap-0.5 border-t border-separator-border px-2.5 py-2 group-data-collapsed/sidebar:px-1.5">
         {desktopMode && <DesktopUpdateButton currentVersion={currentVersion} initialUpdate={update} />}
         <RepositoryLink />
+        <BackdropToggle serverPreset={backdropShader} />
         <ThemeToggle serverScheme={colorScheme} />
       </div>
 

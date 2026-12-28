@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { PAGE_CONTAINER_CLASS } from "@/components/page-header";
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import type { Country } from "@/lib/job-search/countries";
@@ -39,7 +40,7 @@ export function PastSearches({ days, countries }: { days: PastSearchDay[]; count
 
   if (shown.length === 0) {
     return (
-      <div className="mx-auto w-full max-w-[1440px] px-6 pb-16 sm:px-8 lg:px-10">
+      <div className={`${PAGE_CONTAINER_CLASS} pb-16`}>
         <div className="rounded-panel border border-line-card bg-card px-5 py-9 text-center text-sm text-muted">
           No searches yet. Each search you run is kept here with what it found, so you can open it again without spending another search.
         </div>
@@ -48,7 +49,7 @@ export function PastSearches({ days, countries }: { days: PastSearchDay[]; count
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-6 pb-16 sm:px-8 lg:px-10">
+    <div className={`${PAGE_CONTAINER_CLASS} flex flex-col gap-6 pb-16`}>
       {shown.map((day) => (
         <section key={day.day} aria-label={day.day} className="flex flex-col gap-2">
           <h2 className="text-label font-medium text-muted">{day.day}</h2>
