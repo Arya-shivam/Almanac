@@ -7,6 +7,9 @@ const pacingBadge = document.getElementById("pacing-badge");
 const capPill = document.getElementById("cap-pill");
 const btnResume = document.getElementById("btn-resume");
 const btnRefresh = document.getElementById("btn-refresh");
+const btnTogglePrefs = document.getElementById("btn-toggle-prefs");
+const btnPopout = document.getElementById("btn-popout");
+const prefsPanel = document.getElementById("prefs-panel");
 const btnTheme = document.getElementById("btn-theme");
 const iconSun = document.getElementById("icon-sun");
 const iconMoon = document.getElementById("icon-moon");
@@ -287,7 +290,11 @@ function buildPostCard(post) {
       }, 1600);
     }
     if (hasSafeUrl) {
-      window.open(post.url, "_blank", "noopener,noreferrer");
+      if (chrome.tabs && typeof chrome.tabs.create === "function") {
+        void chrome.tabs.create({ url: post.url, active: true });
+      } else {
+        window.open(post.url, "_blank", "noopener,noreferrer");
+      }
     }
   }
 
@@ -530,6 +537,24 @@ btnResume.addEventListener("click", () => {
 });
 
 btnRefresh.addEventListener("click", () => loadQueue());
+
+if (btnTogglePrefs && prefsPanel) {
+  // Collapse preferences by default in narrow Chrome Side Panel so drafts sit at the top
+  const startCollapsed = window.innerWidth <= 620;
+  prefsPanel.hidden = startCollapsed;
+  btnTogglePrefs.setAttribute("aria-expanded", String(!startCollapsed));
+  btnTogglePrefs.addEventListener("click", () => {
+    const nextHidden = !prefsPanel.hidden;
+    prefsPanel.hidden = nextHidden;
+    btnTogglePrefs.setAttribute("aria-expanded", String(!nextHidden));
+  });
+}
+
+if (btnPopout) {
+  btnPopout.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: "DRAFTER_OPEN_REVIEW" });
+  });
+}
 
 btnTheme.addEventListener("click", async () => {
   const stored = await chrome.storage.local.get(["theme"]);

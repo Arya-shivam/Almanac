@@ -3,7 +3,10 @@
   "name": "Almanac Companion",
   "version": "1.1.0",
   "description": "1-click ATS autofill, AI application answers, Pipeline logging, and X Post Drafter powered by your local Almanac app.",
-  "permissions": ["storage", "activeTab", "scripting"],
+  "permissions": ["storage", "activeTab", "scripting", "sidePanel"],
+  "side_panel": {
+    "default_path": "review.html"
+  },
   "host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*"

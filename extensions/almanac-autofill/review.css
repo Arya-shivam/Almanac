@@ -657,3 +657,83 @@ textarea {
   align-items: center;
   gap: 7px;
 }
+
+
+/* ─── Chrome Side Panel Compact Mode ─── */
+@media (max-width: 620px) {
+  .page {
+    padding: 12px 12px 28px;
+    gap: 11px;
+  }
+
+  .topbar {
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .brand-title {
+    font-size: 15px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .pill {
+    height: 25px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .btn {
+    height: 29px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .icon-btn {
+    width: 29px;
+    height: 29px;
+  }
+
+  .settings-bar {
+    grid-template-columns: 1fr;
+    padding: 11px;
+    gap: 9px;
+  }
+
+  .filter-bar {
+    gap: 5px;
+  }
+
+  .filter-tab {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .post-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .post-body {
+    padding: 9px 10px;
+    font-size: 12.5px;
+  }
+
+  .draft-textarea {
+    min-height: 88px;
+    padding: 9px 10px;
+    font-size: 12.5px;
+  }
+}

@@ -65,6 +65,7 @@ let currentBaseUrl = DEFAULT_URL;
 let isConnected = false;
 let activeTabIsX = false;
 let activeTabId = null;
+let activeWindowId = null;
 
 function isXUrl(rawUrl) {
   try {
@@ -284,6 +285,7 @@ async function detectActivePageMeta() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTabId = tab?.id ?? null;
+    activeWindowId = tab?.windowId ?? null;
     activeTabIsX = isXUrl(tab?.url);
     renderXTabState();
 
@@ -458,6 +460,18 @@ btnCollectX.addEventListener("click", () => {
 });
 
 btnOpenReview.addEventListener("click", () => {
+  // Call chrome.sidePanel.open synchronously inside the user gesture using the cached windowId
+  if (chrome.sidePanel && typeof chrome.sidePanel.open === "function" && activeWindowId !== null) {
+    chrome.sidePanel
+      .open({ windowId: activeWindowId })
+      .then(() => {
+        window.close();
+      })
+      .catch(() => {
+        chrome.runtime.sendMessage({ type: "DRAFTER_OPEN_REVIEW" });
+      });
+    return;
+  }
   chrome.runtime.sendMessage({ type: "DRAFTER_OPEN_REVIEW" });
 });
 
