@@ -360,10 +360,21 @@ async function collectFromActiveTab(explicitTabId) {
 
   const posts = Array.isArray(payload.posts) ? payload.posts : [];
   if (posts.length === 0) {
+    const d = payload.diagnostics || {};
+    let detail = "No loaded posts with text found in the current view. Scroll a bit and click Collect & draft again.";
+    if (d.articlesFound === 0) {
+      detail = `No posts found on x.com${d.urlPath || ""} yet. Open Home, Search, Bookmarks, or a Profile feed and wait for posts to load.`;
+    } else if (d.articlesFound > 0) {
+      const reasons = [];
+      if (d.skippedAd) reasons.push(`${d.skippedAd} ad`);
+      if (d.skippedNoLink) reasons.push(`${d.skippedNoLink} missing link`);
+      if (d.skippedNoText) reasons.push(`${d.skippedNoText} media-only/no text`);
+      detail = `Scanned ${d.articlesFound} card${d.articlesFound === 1 ? "" : "s"} (${reasons.join(", ") || "none matched"}). Scroll to text posts and click again.`;
+    }
     return {
       ok: false,
       code: "no_posts_found",
-      error: "No loaded posts with text found in the current view. Scroll a bit and click Collect & draft again.",
+      error: detail,
     };
   }
 
