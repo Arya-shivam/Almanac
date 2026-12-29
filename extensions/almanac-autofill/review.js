@@ -145,14 +145,16 @@ function buildPostCard(post) {
   }
   head.appendChild(authorWrap);
 
-  if (isSafeHttpsXUrl(post.url)) {
-    const link = document.createElement("a");
-    link.className = "source-link";
-    link.href = post.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "Open on X ↗";
-    head.appendChild(link);
+  let sourceLink = null;
+  const hasSafeUrl = isSafeHttpsXUrl(post.url);
+  if (hasSafeUrl) {
+    sourceLink = document.createElement("a");
+    sourceLink.className = "source-link";
+    sourceLink.href = post.url;
+    sourceLink.target = "_blank";
+    sourceLink.rel = "noopener noreferrer";
+    sourceLink.textContent = "Open on X ↗";
+    head.appendChild(sourceLink);
   }
 
   const body = document.createElement("p");
@@ -254,31 +256,78 @@ function buildPostCard(post) {
   const rightBtns = document.createElement("div");
   rightBtns.className = "action-group";
 
+  async function copyCurrentDraft() {
+    const currentText = (textarea ? textarea.value : post.draft || "").trim();
+    if (!currentText) return false;
+    try {
+      await navigator.clipboard.writeText(currentText);
+      if (currentText !== post.draft) {
+        post.draft = currentText;
+        chrome.runtime.sendMessage({
+          type: "DRAFTER_UPDATE_DRAFT",
+          postKey: post.postKey,
+          draft: currentText,
+        });
+      }
+      post.copiedAt = Date.now();
+      chrome.runtime.sendMessage({ type: "DRAFTER_MARK_COPIED", postKey: post.postKey });
+      return true;
+    } catch {
+      showBanner("Could not write to clipboard. Select the text and press Ctrl+C.", "err");
+      return false;
+    }
+  }
+
+  async function copyAndOpenOnX(triggerEl, defaultLabel) {
+    const copied = await copyCurrentDraft();
+    if (copied && triggerEl) {
+      triggerEl.textContent = "Copied & opening ↗";
+      setTimeout(() => {
+        triggerEl.textContent = defaultLabel;
+      }, 1600);
+    }
+    if (hasSafeUrl) {
+      window.open(post.url, "_blank", "noopener,noreferrer");
+    }
+  }
+
+  if (sourceLink && textarea) {
+    sourceLink.title = "Auto-copies your drafted reply and opens this post on X";
+    sourceLink.addEventListener("click", (e) => {
+      // Only intercept normal left-click; let Ctrl/Cmd/middle-click still copy without blocking
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        void copyCurrentDraft();
+        return;
+      }
+      e.preventDefault();
+      void copyAndOpenOnX(sourceLink, "Open on X ↗");
+    });
+  }
+
   if (textarea) {
+    if (hasSafeUrl) {
+      const openLabel = post.copiedAt ? "Copy & Open again ↗" : "Copy & Open on X ↗";
+      const btnCopyOpen = document.createElement("button");
+      btnCopyOpen.type = "button";
+      btnCopyOpen.className = "btn primary";
+      btnCopyOpen.textContent = openLabel;
+      btnCopyOpen.addEventListener("click", () => {
+        void copyAndOpenOnX(btnCopyOpen, "Copy & Open again ↗");
+      });
+      leftBtns.appendChild(btnCopyOpen);
+    }
+
     const btnCopy = document.createElement("button");
     btnCopy.type = "button";
-    btnCopy.className = "btn primary";
+    btnCopy.className = hasSafeUrl ? "btn" : "btn primary";
     btnCopy.textContent = post.copiedAt ? "Copy again" : "Copy reply";
     btnCopy.addEventListener("click", async () => {
-      const currentText = textarea.value.trim();
-      if (!currentText) return;
-      try {
-        await navigator.clipboard.writeText(currentText);
-        if (currentText !== post.draft) {
-          post.draft = currentText;
-          chrome.runtime.sendMessage({
-            type: "DRAFTER_UPDATE_DRAFT",
-            postKey: post.postKey,
-            draft: currentText,
-          });
-        }
-        chrome.runtime.sendMessage({ type: "DRAFTER_MARK_COPIED", postKey: post.postKey });
+      const copied = await copyCurrentDraft();
+      if (copied) {
         btnCopy.textContent = "Copied!";
         setTimeout(() => {
           btnCopy.textContent = "Copy again";
         }, 1600);
-      } catch {
-        showBanner("Could not write to clipboard. Select the text and press Ctrl+C.", "err");
       }
     });
     leftBtns.appendChild(btnCopy);
