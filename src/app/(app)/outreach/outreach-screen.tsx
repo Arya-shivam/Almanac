@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { XDrafterStrip } from "@/components/x-drafter-strip";
 import { BookmarkStatus, ColdEmailStatus } from "@/generated/prisma/enums";
 import { cn } from "@/lib/cn";
 import {
@@ -32,6 +33,7 @@ import { checkInbox } from "@/lib/google/actions";
 import type { BookmarkHiringLead, LeadContactEntry } from "@/lib/outreach/bookmark-leads";
 import { coldEmailTemplate } from "@/lib/outreach/email-format";
 import type { SyncRangeInput } from "@/lib/sync-range";
+import type { XDrafterTodayStats } from "@/lib/x-drafter-stats";
 
 import { DripQueuePanel } from "./drip-queue-panel";
 import { sendColdEmailFollowUpAction } from "./founder-actions";
@@ -153,10 +155,12 @@ export function OutreachScreen({
   prefill,
   signature,
   overview,
+  xDrafterStats,
 }: {
   /** The sign-off with the name, portfolio, GitHub and LinkedIn. */
   signature: string;
   overview?: ReactNode;
+  xDrafterStats?: XDrafterTodayStats | null;
   leads: BookmarkHiringLead[];
   records: ColdEmailView[];
   accounts: { id: string; email: string; isPrimary: boolean }[];
@@ -549,6 +553,8 @@ export function OutreachScreen({
       {overview}
 
       <PageContainer>
+        {xDrafterStats && <XDrafterStrip stats={xDrafterStats} className="mb-4" />}
+
         {/* ─── Top Workspace Switcher: Founder Radar (Backdoor) · X Hiring Leads · Tracker ─── */}
         <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3">
           {(

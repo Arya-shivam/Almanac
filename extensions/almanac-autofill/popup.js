@@ -29,6 +29,29 @@ const pageContextBadge = document.getElementById("page-context-badge");
 const resumeBadge = document.getElementById("resume-badge");
 const atsPill = document.getElementById("ats-pill");
 
+/* Mode switch */
+const tabAutofill = document.getElementById("tab-autofill");
+const tabDrafter = document.getElementById("tab-drafter");
+const panelAutofill = document.getElementById("panel-autofill");
+const panelDrafter = document.getElementById("panel-drafter");
+const drafterTabBadge = document.getElementById("drafter-tab-badge");
+
+/* Post Drafter controls */
+const xTabPill = document.getElementById("x-tab-pill");
+const capCounter = document.getElementById("cap-counter");
+const capFill = document.getElementById("cap-fill");
+const drafterTone = document.getElementById("drafter-tone");
+const drafterCap = document.getElementById("drafter-cap");
+const btnCollectX = document.getElementById("btn-collect-x");
+const collectXSub = document.getElementById("collect-x-sub");
+const btnOpenReview = document.getElementById("btn-open-review");
+const reviewQueueSub = document.getElementById("review-queue-sub");
+const statDrafted = document.getElementById("stat-drafted");
+const statQueued = document.getElementById("stat-queued");
+const statNoReply = document.getElementById("stat-noreply");
+const statFailed = document.getElementById("stat-failed");
+const drafterStatus = document.getElementById("drafter-status");
+
 const actionButtons = [
   document.getElementById("btn-fill"),
   document.getElementById("btn-ai"),
@@ -36,8 +59,31 @@ const actionButtons = [
 ];
 
 const DEFAULT_URL = "http://127.0.0.1:34821";
+const X_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"]);
+
 let currentBaseUrl = DEFAULT_URL;
 let isConnected = false;
+let activeTabIsX = false;
+let activeTabId = null;
+
+function isXUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ""));
+    return parsed.protocol === "https:" && X_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function setMode(mode) {
+  const isDrafter = mode === "drafter";
+  tabAutofill.classList.toggle("active", !isDrafter);
+  tabDrafter.classList.toggle("active", isDrafter);
+  tabAutofill.setAttribute("aria-selected", String(!isDrafter));
+  tabDrafter.setAttribute("aria-selected", String(isDrafter));
+  panelAutofill.hidden = isDrafter;
+  panelDrafter.hidden = !isDrafter;
+}
 
 function getEffectiveTheme(storedTheme) {
   if (storedTheme === "light" || storedTheme === "dark") return storedTheme;
@@ -114,30 +160,39 @@ function renderDisconnected(badgeLabel = "Disconnected") {
   setConfigExpanded(true);
 }
 
+function setButtonBusy(btn, busy) {
+  btn.disabled = busy;
+  const tag = btn.querySelector(".action-chevron, .ai-tag");
+  const existingSpinner = btn.querySelector(".spinner");
+  if (busy) {
+    if (tag) tag.hidden = true;
+    if (!existingSpinner) {
+      const sp = document.createElement("span");
+      sp.className = "spinner";
+      sp.setAttribute("aria-hidden", "true");
+      btn.appendChild(sp);
+    }
+  } else {
+    if (tag) tag.hidden = false;
+    if (existingSpinner) existingSpinner.remove();
+  }
+}
+
 function setActionsBusy(busy, activeBtn = null) {
   for (const btn of actionButtons) {
-    btn.disabled = busy;
-    const chevron = btn.querySelector(".action-chevron, .ai-tag");
-    const existingSpinner = btn.querySelector(".spinner");
-    if (busy && btn === activeBtn) {
-      if (chevron) chevron.hidden = true;
-      if (!existingSpinner) {
-        const sp = document.createElement("span");
-        sp.className = "spinner";
-        sp.setAttribute("aria-hidden", "true");
-        btn.appendChild(sp);
-      }
-    } else {
-      if (chevron) chevron.hidden = false;
-      if (existingSpinner) existingSpinner.remove();
-    }
+    setButtonBusy(btn, busy && btn === activeBtn);
+    if (busy && btn !== activeBtn) btn.disabled = true;
   }
 }
 
 function renderPageMeta(meta) {
   if (!meta?.ok) {
     atsPill.hidden = true;
-    pageContextBadge.textContent = "Ready on active tab";
+    if (activeTabIsX) {
+      pageContextBadge.textContent = "X tab detected · ready to collect";
+    } else {
+      pageContextBadge.textContent = "Ready on active tab";
+    }
     return;
   }
   const ats = String(meta.ats || "").trim();
@@ -162,9 +217,82 @@ function renderPageMeta(meta) {
   }
 }
 
+function renderXTabState() {
+  if (activeTabIsX) {
+    xTabPill.textContent = "X tab ready";
+    xTabPill.classList.add("ready");
+    btnCollectX.disabled = false;
+    collectXSub.textContent = "Reads loaded posts on click · never auto-posts";
+  } else {
+    xTabPill.textContent = "Open x.com";
+    xTabPill.classList.remove("ready");
+    btnCollectX.disabled = true;
+    collectXSub.textContent = "Switch to an x.com search, feed, or bookmarks tab";
+  }
+}
+
+function renderDrafterState(res) {
+  if (!res?.ok) return;
+  const { settings, summary, isDraining, lastPauseError } = res;
+  if (settings) {
+    drafterTone.value = settings.tone || "builder";
+    if (document.activeElement !== drafterCap) {
+      drafterCap.value = String(settings.dailyCap ?? 25);
+    }
+  }
+  if (summary) {
+    const used = summary.usedToday || 0;
+    const cap = summary.dailyCap || 25;
+    const pct = Math.min(100, Math.round((used / Math.max(1, cap)) * 100));
+    capCounter.textContent = `${used} / ${cap}`;
+    capFill.style.width = `${pct}%`;
+
+    const c = summary.counts || {};
+    const ready = c.drafted || 0;
+    const inFlight = (c.queued || 0) + (c.running || 0);
+    statDrafted.textContent = String(ready);
+    statQueued.textContent = String(inFlight);
+    statNoReply.textContent = String(c.no_reply || 0);
+    statFailed.textContent = String(c.failed || 0);
+
+    if (ready > 0) {
+      drafterTabBadge.textContent = ready > 99 ? "99+" : String(ready);
+      drafterTabBadge.hidden = false;
+      reviewQueueSub.textContent = `${ready} draft${ready === 1 ? "" : "s"} ready to edit & copy`;
+    } else if (isDraining || inFlight > 0) {
+      drafterTabBadge.hidden = true;
+      reviewQueueSub.textContent = `Drafting ${inFlight} post${inFlight === 1 ? "" : "s"} via Almanac…`;
+    } else {
+      drafterTabBadge.hidden = true;
+      reviewQueueSub.textContent = "Edit, copy, or skip drafted replies";
+    }
+  }
+
+  if (lastPauseError) {
+    setBanner(drafterStatus, lastPauseError, "err");
+  }
+}
+
+function refreshDrafterState() {
+  chrome.runtime.sendMessage({ type: "DRAFTER_GET_STATE" }, (res) => {
+    if (chrome.runtime.lastError || !res?.ok) return;
+    renderDrafterState(res);
+  });
+}
+
 async function detectActivePageMeta() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTabId = tab?.id ?? null;
+    activeTabIsX = isXUrl(tab?.url);
+    renderXTabState();
+
+    if (activeTabIsX) {
+      setMode("drafter");
+      renderPageMeta(null);
+      return;
+    }
+
     if (!tab?.id || !/^https?:\/\//i.test(tab.url || "")) {
       renderPageMeta(null);
       return;
@@ -190,7 +318,8 @@ async function init() {
   configSummaryUrl.textContent = currentBaseUrl;
   tokenInput.value = stored.token || "";
 
-  void detectActivePageMeta();
+  await detectActivePageMeta();
+  refreshDrafterState();
 
   if (stored.token) {
     setBadge("off", "Checking…");
@@ -208,6 +337,18 @@ async function init() {
     renderDisconnected("Not paired");
   }
 }
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === "DRAFTER_UPDATED") {
+    refreshDrafterState();
+  }
+});
+
+tabAutofill.addEventListener("click", () => setMode("autofill"));
+tabDrafter.addEventListener("click", () => {
+  setMode("drafter");
+  refreshDrafterState();
+});
 
 btnTheme.addEventListener("click", async () => {
   const stored = await chrome.storage.local.get(["theme"]);
@@ -269,6 +410,55 @@ btnSave.addEventListener("click", async () => {
       setBanner(saveStatus, res?.error || "Could not connect to Almanac.", "err");
     }
   });
+});
+
+drafterTone.addEventListener("change", () => {
+  chrome.runtime.sendMessage(
+    { type: "DRAFTER_SAVE_SETTINGS", settings: { tone: drafterTone.value } },
+    (res) => {
+      if (res?.ok) renderDrafterState(res);
+    },
+  );
+});
+
+drafterCap.addEventListener("change", () => {
+  chrome.runtime.sendMessage(
+    { type: "DRAFTER_SAVE_SETTINGS", settings: { dailyCap: Number(drafterCap.value) } },
+    (res) => {
+      if (res?.ok) {
+        drafterCap.value = String(res.settings.dailyCap);
+        renderDrafterState(res);
+      }
+    },
+  );
+});
+
+btnCollectX.addEventListener("click", () => {
+  if (!activeTabIsX) {
+    setBanner(drafterStatus, "Open an X (x.com) search, feed, or bookmarks tab first.", "err");
+    return;
+  }
+  setButtonBusy(btnCollectX, true);
+  setBanner(drafterStatus, "Reading loaded posts from current X tab…", "info");
+
+  chrome.runtime.sendMessage({ type: "DRAFTER_COLLECT_ACTIVE_TAB", tabId: activeTabId }, (res) => {
+    setButtonBusy(btnCollectX, false);
+    renderXTabState();
+    if (chrome.runtime.lastError || !res) {
+      setBanner(drafterStatus, "Could not communicate with background worker.", "err");
+      return;
+    }
+    if (!res.ok) {
+      setBanner(drafterStatus, res.error || "Collection failed.", "err");
+      return;
+    }
+    setBanner(drafterStatus, res.message || "Collected posts.", "ok");
+    refreshDrafterState();
+  });
+});
+
+btnOpenReview.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "DRAFTER_OPEN_REVIEW" });
 });
 
 async function triggerActiveTab(messageType, btn) {

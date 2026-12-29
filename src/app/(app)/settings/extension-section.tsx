@@ -49,9 +49,9 @@ export function ExtensionSection({
         <div className="flex items-start gap-2.5">
           <Puzzle size={18} className="mt-0.5 shrink-0 text-ink" aria-hidden="true" />
           <div>
-            <h2 className="text-field font-medium text-ink">Chrome Extension · 1-Click ATS Autofill</h2>
+            <h2 className="text-field font-medium text-ink">Chrome Extension · ATS Autofill &amp; X Post Drafter</h2>
             <p className="mt-0.5 text-meta text-muted">
-              Pair the local Almanac Autofill extension to fill Name, Email, Phone, GitHub, LinkedIn, portfolio, and AI-tailored answers on Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday, YC &amp; LinkedIn.
+              Pair the Almanac Chrome extension for 1-click ATS autofill + AI answers on job boards, and user-initiated X post collection + reply drafting powered by your configured Almanac AI provider (Codex CLI, Ollama, or API key).
             </p>
           </div>
         </div>

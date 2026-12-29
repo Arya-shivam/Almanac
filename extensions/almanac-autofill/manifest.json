@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Almanac Autofill",
-  "version": "1.0.0",
-  "description": "1-click ATS autofill, AI application answers, and Pipeline logging powered by your local Almanac app.",
+  "name": "Almanac Companion",
+  "version": "1.1.0",
+  "description": "1-click ATS autofill, AI application answers, Pipeline logging, and X Post Drafter powered by your local Almanac app.",
   "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
     "http://127.0.0.1/*",
@@ -13,7 +13,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Almanac Autofill",
+    "default_title": "Almanac Companion",
     "default_icon": {
       "128": "icons/icon128.png"
     }
