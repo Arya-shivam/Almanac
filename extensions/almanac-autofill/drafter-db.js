@@ -220,7 +220,8 @@
         if (row.status === "drafted" || (row.status === "skipped" && row.draft)) draftedToday += 1;
         if (row.status === "no_reply") noReplyToday += 1;
       }
-      if (row.status in counts) counts[row.status] += 1;
+      // A copied reply is done, so it no longer counts as waiting for review.
+      if (row.status in counts && !(row.status === "drafted" && row.copiedAt)) counts[row.status] += 1;
       if (row.copiedAt) {
         totalCopiedAllTime += 1;
         if (localDayKey(new Date(row.copiedAt)) === today) copiedToday += 1;

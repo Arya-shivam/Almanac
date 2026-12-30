@@ -293,6 +293,14 @@
     scrollbar-gutter: stable;
   }
 
+  /* Frameless Windows app: room for the controls src-tauri/src/window_controls.js adds. */
+  html:has(> almanac-window-controls) .almanac-pagebar-inner {
+    padding-right: 128px;
+  }
+  html:has(> almanac-window-controls) .almanac-side-sheet {
+    padding-top: 60px;
+  }
+
   /* Pure-CSS ambient corner-glow + grain backdrop locked to `.dark` so the page
      canvas never whites out on WebView2 GPU sleep/context loss or theme switches. */
   .almanac-backdrop {

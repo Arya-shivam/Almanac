@@ -79,7 +79,7 @@ export function PageHeader({ title, description, actions, before, children, scro
  */
 export function PageBar({ children }: { children: ReactNode }) {
   return (
-    <div className="almanac-pagebar-wrap relative z-20 shrink-0 border-b border-separator-border bg-transparent">
+    <div data-tauri-drag-region="deep" className="almanac-pagebar-wrap relative z-20 shrink-0 border-b border-separator-border bg-transparent">
       <div className={cx("almanac-pagebar-inner flex min-h-[68px] flex-wrap items-center justify-between gap-x-6 gap-y-3", PAGE_CONTAINER_CLASS, "py-3.5")}>
         {children}
       </div>

@@ -916,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "dossier-desktop"
-version = "1.9.26"
+version = "1.9.27"
 dependencies = [
  "futures",
  "getrandom 0.2.17",

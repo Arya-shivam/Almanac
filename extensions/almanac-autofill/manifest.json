@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Almanac Companion",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "1-click ATS autofill, AI application answers, Pipeline logging, and X Post Drafter powered by your local Almanac app.",
   "permissions": ["storage", "activeTab", "scripting", "sidePanel"],
   "side_panel": {
@@ -34,8 +34,7 @@
         "https://apply.workable.com/*",
         "https://jobs.smartrecruiters.com/*",
         "https://*.myworkdayjobs.com/*",
-        "https://www.workatastartup.com/*",
-        "https://*.linkedin.com/jobs/*"
+        "https://www.workatastartup.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

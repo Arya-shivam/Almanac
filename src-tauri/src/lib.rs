@@ -90,7 +90,7 @@ pub fn run() {
                 .unwrap_or_else(|| "Default".to_string());
             let nw_chrome_exe = nav_chrome_exe.clone();
             let nw_chrome_profile = nav_chrome_profile.clone();
-            let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Almanac")
                 .inner_size(1340.0, 860.0)
                 .min_inner_size(960.0, 640.0)
@@ -100,8 +100,15 @@ pub fn run() {
                 })
                 .on_new_window(move |url, _features| {
                     handle_new_window(&new_win_handle, &url, app_port, nw_chrome_exe.as_deref(), &nw_chrome_profile)
-                })
-                .build()?;
+                });
+            // No Windows title bar: the page draws its own controls, and `shadow` keeps
+            // Windows 11's rounded corners. macOS and Linux keep their native frame.
+            #[cfg(target_os = "windows")]
+            let window_builder = window_builder
+                .decorations(false)
+                .shadow(true)
+                .initialization_script(include_str!("window_controls.js"));
+            let main_window = window_builder.build()?;
 
             // Hide to tray when user clicks [X] after boot succeeds (ADR-006).
             // If boot has not completed yet (e.g. showing a startup error), closing

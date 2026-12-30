@@ -515,7 +515,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           sendResponse({ ok: false, error: "Post not found." });
           return;
         }
-        broadcastDrafterUpdate();
+        // No broadcast: a re-render here would replace the button the user is about to click.
         sendResponse({ ok: true, post: updated });
         return;
       }

@@ -1,0 +1,352 @@
+/* Shared by popup.html and review.html: tokens and the few controls both use. */
+
+@property --ai-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes ai-rotate {
+  to {
+    --ai-angle: 360deg;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* BoardUI palette, the same values as Almanac's globals.css. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f9, #0b0d12);
+  --card: light-dark(#ffffff, #151a24);
+  --raised: light-dark(#ffffff, #1c212e);
+  --soft: light-dark(#eef0f4, #11151d);
+  --soft-hover: light-dark(#f3f5f8, #242b3b);
+  --input: light-dark(#ffffff, #11151d);
+  --line: light-dark(#e6e9ef, #252c3b);
+  --line-button: light-dark(#dfe3ea, #30384a);
+  --line-control: light-dark(#8b93a3, #5f6b80);
+  --ink: light-dark(#111318, #f8fafc);
+  --muted: light-dark(#5b6270, #aab4c4);
+  --blue: light-dark(#1d63ff, #60a5fa);
+  --link: light-dark(#1556e0, #93c5fd);
+  --ok: light-dark(#2d4a00, #bef264);
+  --ok-bg: light-dark(#ecfccb, rgb(132 225 10 / 0.14));
+  --ok-line: light-dark(#bef264, rgb(132 225 10 / 0.34));
+  --warn: light-dark(#92400e, #fcd34d);
+  --warn-bg: light-dark(#fffbeb, rgb(245 158 11 / 0.14));
+  --warn-line: light-dark(#fde68a, rgb(245 158 11 / 0.36));
+  --err: light-dark(#b91c1c, #fca5a5);
+  --err-bg: light-dark(#fef2f2, rgb(239 68 68 / 0.14));
+  --err-line: light-dark(#fecaca, rgb(239 68 68 / 0.35));
+  --info-bg: light-dark(#eff6ff, rgb(59 130 246 / 0.16));
+  --info-line: light-dark(#bfdbfe, rgb(59 130 246 / 0.36));
+  --edge: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.08));
+  --shadow-card:
+    inset 0 1px 0 var(--edge), 0 1px 2px light-dark(rgb(15 23 42 / 0.05), rgb(0 0 0 / 0.3)),
+    0 10px 24px -14px light-dark(rgb(15 23 42 / 0.16), rgb(0 0 0 / 0.55));
+  --shadow-button:
+    inset 0 1px 0 var(--edge), 0 1px 2px light-dark(rgb(15 23 42 / 0.07), rgb(0 0 0 / 0.35));
+  --shadow-inset: inset 0 1px 3px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.4));
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The page still scrolls by wheel, touch and keyboard; only the bar is hidden. */
+html,
+body {
+  scrollbar-width: none;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(120% 240px at 50% -60px, rgb(59 130 246 / 0.13), transparent) no-repeat var(--bg);
+  color: var(--ink);
+  font: 400 13px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-button);
+  border-radius: 11px;
+  background: var(--raised);
+  box-shadow: var(--shadow-button);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 140ms ease, filter 140ms ease, transform 90ms ease;
+}
+
+.btn svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--soft-hover);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn.primary {
+  border-color: #1d5cf0;
+  background: linear-gradient(180deg, #3575f6, #1d5cf0);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 6px 14px -6px rgb(29 99 255 / 0.55);
+  color: #ffffff;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2c69e8, #174fd6);
+}
+
+.btn.quiet {
+  padding: 0 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.btn.quiet:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* Almanac's AI border, on the buttons that call the AI. */
+.btn.ai {
+  border: 1.5px solid transparent;
+  box-shadow: 0 8px 18px -12px rgb(99 102 241 / 0.55);
+  background:
+    linear-gradient(var(--raised), var(--raised)) padding-box,
+    conic-gradient(from var(--ai-angle), #4285f4, #7c6cf6, #c066d6, #ea5b7c, #f59e0b, #34a853, #4285f4) border-box;
+}
+
+.btn.ai:hover:not(:disabled) {
+  background:
+    linear-gradient(var(--soft-hover), var(--soft-hover)) padding-box,
+    conic-gradient(from var(--ai-angle), #4285f4, #7c6cf6, #c066d6, #ea5b7c, #f59e0b, #34a853, #4285f4) border-box;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn.ai:not(:disabled) {
+    animation: ai-rotate 5s linear infinite;
+  }
+}
+
+.btn[aria-busy="true"]::after {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.icon-btn:hover,
+.icon-btn[aria-expanded="true"] {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--soft);
+  box-shadow: var(--shadow-inset);
+}
+
+.tab {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected="true"] {
+  border-color: light-dark(#e3e7ee, #3b465c);
+  background: light-dark(#ffffff, #283144);
+  color: var(--ink);
+  box-shadow: var(--shadow-button);
+}
+
+.count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: light-dark(#dfe3ea, #2b3446);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.count:empty {
+  display: none;
+}
+
+.tab[aria-selected="true"] .count {
+  background: #1d5cf0;
+  color: #ffffff;
+}
+
+.field {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line-control);
+  border-radius: 11px;
+  background: var(--input);
+  font-weight: 400;
+}
+
+.input::placeholder {
+  color: var(--muted);
+}
+
+.note {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.note:is(.ok, .warn, .err) {
+  padding: 8px 11px;
+  border: 1px solid;
+  border-radius: 11px;
+}
+
+.note.ok {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.note.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.note.err {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+  color: var(--err);
+}

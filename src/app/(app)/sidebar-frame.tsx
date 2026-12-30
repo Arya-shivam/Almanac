@@ -64,6 +64,7 @@ export function SidebarFrame({
           )}
         >
           <div
+            data-tauri-drag-region="deep"
             className={cx(
               "group/header relative flex items-center gap-2.5",
               collapsed ? "justify-center px-1.5 py-3.5" : "px-3.5 pt-3.5 pb-2.5",

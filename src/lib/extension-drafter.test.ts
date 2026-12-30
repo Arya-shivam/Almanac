@@ -253,6 +253,23 @@ describe("Almanac Post Drafter IndexedDB queue", () => {
     expect(summaryAfterRetry.counts.queued).toBe(2);
   });
 
+  it("stops counting a reply as waiting for review once it's copied", async () => {
+    const opts = { indexedDB: mockIdb, captureDay: "2026-12-29" };
+    await drafterDb.enqueuePostsWithCap(makePosts(1, 2), 25, opts);
+    for (const requestId of ["req-1", "req-2"]) {
+      const next = await drafterDb.getNextQueuedPost(opts);
+      await drafterDb.markRunning(next.postKey, requestId, opts);
+      await drafterDb.completeAttempt(next.postKey, requestId, { outcome: "draft", text: "A reply" }, opts);
+    }
+    const [first] = await drafterDb.listAllPosts(opts);
+    expect((await drafterDb.getSummary(25, opts)).counts.drafted).toBe(2);
+    await drafterDb.markCopied(first.postKey, opts);
+    const summary = await drafterDb.getSummary(25, opts);
+    expect(summary.counts.drafted).toBe(1);
+    expect(summary.draftedToday).toBe(2);
+    expect(summary.totalCopiedAllTime).toBe(1);
+  });
+
   it("skipping keeps deduplication record and rejects disallowed non-X URLs", async () => {
     const res = await drafterDb.enqueuePostsWithCap(
       [
