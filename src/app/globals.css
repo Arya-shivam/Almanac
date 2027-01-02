@@ -264,13 +264,13 @@
      pinned while page content scrolls smoothly inside `.almanac-scroll-body` with
      zero layout shift across tab changes. */
   html:has(.almanac-shell) {
-    overflow: hidden;
+    overflow: clip;
     scrollbar-gutter: auto;
   }
 
   .almanac-shell {
     height: 100dvh;
-    overflow: hidden;
+    overflow: clip;
   }
 
   .almanac-sidebar-wrap {
@@ -286,7 +286,7 @@
   .almanac-main-wrap,
   .almanac-main {
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
   }
 
   .almanac-scroll-body {
