@@ -2,8 +2,10 @@
 
 import {
   RiAddLine,
+  RiArrowDownSLine,
   RiArrowLeftSLine,
   RiArrowRightSLine,
+  RiArrowUpSLine,
   RiBookOpenLine,
   RiBriefcase4Line,
   RiCalendarLine,
@@ -20,7 +22,7 @@ import {
   RiTrophyLine,
 } from "@remixicon/react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { Chip, type ChipColor } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
@@ -120,10 +122,33 @@ export function DailyChecklistCard({
   const [snap, setSnap] = useState<DailyChecklistSnapshot>(initial);
   const [selectedDayKey, setSelectedDayKey] = useState<string>(initial.dayKey);
   const [calendarOpen, setCalendarOpen] = useState<boolean>(defaultCalendarOpen);
+  const [collapsed, setCollapsed] = useState<boolean>(false);
   const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(() =>
     parseMonthStart(initial.dayKey),
   );
   const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("almanac:card:daily-checklist-collapsed") === "1") {
+        setCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("almanac:card:daily-checklist-collapsed", next ? "1" : "0");
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
   const [newKind, setNewKind] = useState<"daily" | "weekly" | "monthly" | "quarterly">("daily");
   const [newTitle, setNewTitle] = useState("");
   const [newTarget, setNewTarget] = useState("1");
@@ -331,6 +356,19 @@ export function DailyChecklistCard({
       {/* Header: Title + Sprint + Streak + Calendar Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand Daily checklist" : "Collapse Daily checklist"}
+            className="grid size-6 shrink-0 place-items-center rounded-md border border-border-button-default bg-background-primary-default text-text-secondary transition-colors hover:border-border-button-hover hover:text-text-primary"
+          >
+            {collapsed ? (
+              <RiArrowDownSLine className="size-4" aria-hidden />
+            ) : (
+              <RiArrowUpSLine className="size-4" aria-hidden />
+            )}
+          </button>
           <RiTargetLine className="size-5 shrink-0 text-text-accent" aria-hidden />
           <h2 id="panel-daily-checklist" className="text-headline-medium text-text-primary">
             Daily checklist
@@ -426,8 +464,11 @@ export function DailyChecklistCard({
         </div>
       </div>
 
-      {/* Selected Past Date Banner (when inspecting/backfilling a previous day via calendar) */}
-      {!viewingToday && (
+      {/* Body (hidden when collapsed) */}
+      {!collapsed && (
+        <>
+          {/* Selected Past Date Banner (when inspecting/backfilling a previous day via calendar) */}
+          {!viewingToday && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-caption-1-medium text-text-primary">
           <span>
             Viewing <strong>{formatReadableDay(selectedDayKey)}</strong> ({activeDoneCount}/{snap.totalDailyCount} done · {activeHours} hrs) — click boxes below to backfill
@@ -912,6 +953,8 @@ export function DailyChecklistCard({
             </button>
           </div>
         </form>
+      )}
+        </>
       )}
     </section>
   );

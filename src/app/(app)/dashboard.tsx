@@ -13,6 +13,7 @@ import { LinkButton } from "@/components/base/buttons/link-button";
 import { DailyChecklistCard } from "@/components/daily-checklist-card";
 import { PAGE_CONTAINER_CLASS, PageBar } from "@/components/page-header";
 import { PageBarIcon } from "@/components/page-bar-icon";
+import { StickyRail } from "@/components/sticky-rail";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import type { FollowUpDraft, InterviewPrepPack } from "@/lib/automation/career-autopilot";
@@ -52,7 +53,7 @@ function briefingTodos(data: MorningBriefingData): Todo[] {
       title: [mail.toName || mail.toEmail, mail.company].filter(Boolean).join(", "),
       reason: `Cold email follow-up is due: ${mail.subject}`,
       action: "Follow up",
-      href: "/outreach",
+      href: `/outreach?followup=${encodeURIComponent(mail.id)}`,
     })),
     ...data.work.attentionItems.map((reason, index) => ({
       key: `work-${index}`,
@@ -211,14 +212,14 @@ export function Dashboard({
               </div>
             </div>
 
-            {/* RIGHT: 20% Passive Segregated Summaries + Weekend Arsenal + Calendar */}
+            {/* RIGHT: 20% Passive Segregated Summaries + Weekend Arsenal + Calendar (sticky bottom-pinned) */}
             {hasRightRail && (
-              <aside className="flex min-w-0 flex-col gap-5">
+              <StickyRail>
                 <SectionEyebrow index={dailyChecklist ? "04" : "03"} label="30-Second Passive Digest" />
                 {briefing && <SignalsDigestRail data={briefing} />}
                 <WeekendArsenalRailCard picks={weekendPicks} />
                 {calendar}
-              </aside>
+              </StickyRail>
             )}
           </div>
         </div>
@@ -368,34 +369,13 @@ function NeedsYou({
 
   // Interviews today or tomorrow go first, whatever they came from.
   rows.sort((a, b) => Number(b.soon) - Number(a.soon));
-  const dismissedSet = new Set(dismissedKeys);
-  const visibleCount = rows.filter((row) => !dismissedSet.has(row.key)).length;
 
   return (
-    <section
-      aria-labelledby="attention-heading"
-      className="neu-tray flex min-w-0 flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 id="attention-heading" className="text-title-3-semibold text-text-primary">
-            Needs you today
-          </h2>
-          {visibleCount > 0 && <Counter>{visibleCount}</Counter>}
-        </div>
-        {visibleCount > 0 && (
-          <span className="text-caption-1-medium text-text-tertiary tabular-nums">
-            {plural(visibleCount, "thing", "things")}
-          </span>
-        )}
-      </div>
-
-      <NeedsYouList rows={rows} initialDismissedKeys={dismissedKeys} />
-
-      <div className="pt-1">
-        <QuietDays days={quietDays} />
-      </div>
-    </section>
+    <NeedsYouList
+      rows={rows}
+      initialDismissedKeys={dismissedKeys}
+      footer={<QuietDays days={quietDays} />}
+    />
   );
 }
 

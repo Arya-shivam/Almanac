@@ -151,6 +151,7 @@ export function OutreachScreen({
   aiReady,
   monidConfigured = false,
   prefill,
+  followUpId = "",
   signature,
   overview,
 }: {
@@ -162,12 +163,19 @@ export function OutreachScreen({
   accounts: { id: string; email: string; isPrimary: boolean }[];
   aiReady: boolean;
   monidConfigured?: boolean;
+  followUpId?: string;
   prefill: { toEmail: string; toName: string; company: string; role: string; context: string };
 }) {
   const router = useRouter();
   const [busy, startBusy] = useTransition();
   const [drafting, startDrafting] = useTransition();
-  const [section, setSection] = useState<"radar" | "drip" | "bookmarks" | "tracker">("radar");
+  const followUpTarget = useMemo(
+    () => (followUpId ? records.find((r) => r.id === followUpId) ?? null : null),
+    [followUpId, records],
+  );
+  const [section, setSection] = useState<"radar" | "drip" | "bookmarks" | "tracker">(
+    followUpTarget ? "tracker" : "radar",
+  );
   const [syncRange, setSyncRange] = useState<SyncRangeInput>({ preset: "14d" });
   const [leadFilter, setLeadFilter] = useState<LeadFilter>("pending");
   const [leadQuery, setLeadQuery] = useState("");
@@ -198,9 +206,48 @@ export function OutreachScreen({
   const [showJdBox, setShowJdBox] = useState(true);
 
   const defaultAccountId = accounts.find((a) => a.isPrimary)?.id ?? accounts[0]?.id ?? "";
-  const hasPrefill = Boolean(prefill.toEmail || prefill.context || prefill.company || prefill.role);
+  const hasPrefill = Boolean(followUpTarget || prefill.toEmail || prefill.context || prefill.company || prefill.role);
   const [composerOpen, setComposerOpen] = useState(hasPrefill);
-  const [composer, setComposer] = useState<ComposerState>(() => emptyComposer(defaultAccountId, prefill));
+  const [composer, setComposer] = useState<ComposerState>(() => {
+    if (followUpTarget) {
+      const firstName = followUpTarget.toName.trim().split(/\s+/)[0] || "";
+      const greeting = firstName ? `Hi ${firstName},` : "Hi,";
+      const subject = /^re:/i.test(followUpTarget.subject.trim())
+        ? followUpTarget.subject.trim()
+        : `Re: ${followUpTarget.subject.trim() || defaultSubjectForEntry(followUpTarget.company, followUpTarget.role)}`;
+      const roleBit = followUpTarget.role
+        ? ` about the ${followUpTarget.role} role${followUpTarget.company ? ` at ${followUpTarget.company}` : ""}`
+        : followUpTarget.company
+          ? ` about ${followUpTarget.company}`
+          : "";
+      const body = [
+        greeting,
+        "",
+        `Following up on my earlier note${roleBit}. Still very interested — happy to share a quick walkthrough of my recent work or jump on a brief call whenever convenient.`,
+        "",
+        signature,
+      ]
+        .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))
+        .join("\n")
+        .trim();
+      return {
+        googleAccountId: followUpTarget.googleAccountId || defaultAccountId,
+        toName: followUpTarget.toName,
+        toEmail: followUpTarget.toEmail,
+        company: followUpTarget.company,
+        role: followUpTarget.role,
+        context: followUpTarget.notes || `Follow-up to: ${followUpTarget.subject}`,
+        jobDescription: "",
+        matchedKeywords: [],
+        subject,
+        body,
+        followUpDays: 4,
+        attachBaseResume: true,
+        markBookmarkDone: false,
+      };
+    }
+    return emptyComposer(defaultAccountId, prefill);
+  });
   const [composerError, setComposerError] = useState<string | null>(null);
 
   const patchComposer = (patch: Partial<ComposerState>) => {

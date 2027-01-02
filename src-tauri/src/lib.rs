@@ -372,10 +372,118 @@ fn resolve_chrome_binary(custom_exe: Option<&str>) -> Option<std::path::PathBuf>
     }
 }
 
+/// Picks the best signed-in Chrome profile directory from Chrome's `Local State` JSON
+/// so external links open in a profile that already has a Google account signed in,
+/// instead of spawning a blank, unsigned-in `Default` window.
+fn pick_signed_in_chrome_profile_from_json(local_state_json: &str) -> Option<String> {
+    let root: serde_json::Value = serde_json::from_str(local_state_json).ok()?;
+    let profile = root.get("profile")?;
+    let cache = profile.get("info_cache")?.as_object()?;
+
+    let is_signed_in = |dir: &str| -> bool {
+        let Some(entry) = cache.get(dir) else {
+            return false;
+        };
+        let has_user = entry
+            .get("user_name")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| !s.trim().is_empty());
+        let has_gaia = entry
+            .get("gaia_id")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| !s.trim().is_empty());
+        has_user || has_gaia
+    };
+
+    // 1. Prefer `last_used` if it is signed in.
+    if let Some(last_used) = profile.get("last_used").and_then(|v| v.as_str()) {
+        if is_signed_in(last_used) {
+            return Some(last_used.to_string());
+        }
+    }
+
+    // 2. Otherwise check `last_active_profiles` in recency order.
+    if let Some(active) = profile.get("last_active_profiles").and_then(|v| v.as_array()) {
+        for item in active {
+            if let Some(dir) = item.as_str() {
+                if is_signed_in(dir) {
+                    return Some(dir.to_string());
+                }
+            }
+        }
+    }
+
+    // 3. Otherwise pick any signed-in profile (preferring "Default", then sorted keys).
+    if is_signed_in("Default") {
+        return Some("Default".to_string());
+    }
+    let mut keys: Vec<&String> = cache.keys().collect();
+    keys.sort();
+    for dir in keys {
+        if is_signed_in(dir) {
+            return Some(dir.clone());
+        }
+    }
+    None
+}
+
+fn detect_signed_in_chrome_profile() -> Option<String> {
+    let local_state_path = {
+        #[cfg(target_os = "windows")]
+        {
+            std::env::var("LOCALAPPDATA")
+                .ok()
+                .map(|p| std::path::PathBuf::from(p).join(r"Google\Chrome\User Data\Local State"))
+        }
+        #[cfg(target_os = "macos")]
+        {
+            std::env::var("HOME")
+                .ok()
+                .map(|p| std::path::PathBuf::from(p).join("Library/Application Support/Google/Chrome/Local State"))
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        {
+            None::<std::path::PathBuf>
+        }
+    }?;
+    let raw = std::fs::read_to_string(local_state_path).ok()?;
+    pick_signed_in_chrome_profile_from_json(&raw)
+}
+
+#[cfg(target_os = "windows")]
+fn is_chrome_default_browser() -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let Ok(output) = std::process::Command::new("reg.exe")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
+            "/v",
+            "ProgId",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+    stdout.contains("chromehtml")
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_chrome_default_browser() -> bool {
+    false
+}
+
 /// Opens an external URL in the user's OS default browser (preserving their
 /// already-running, signed-in browser window and active profile).
-/// Only launches Chrome with `--profile-directory=...` when the user explicitly
-/// configured a custom `chrome_profile` or `chrome_executable` override.
+/// - If the user explicitly configured `chrome_profile` or `chrome_executable`, honor it.
+/// - On Windows, if Chrome is the default browser, detect a signed-in Chrome profile from
+///   `Local State` so we never spawn an empty, unsigned-in `Default` window.
+/// - Otherwise (Brave, Edge, Firefox, Safari, etc.), use the OS default opener.
 fn open_external_url<R: Runtime>(
     app: &AppHandle<R>,
     url: &Url,
@@ -385,19 +493,28 @@ fn open_external_url<R: Runtime>(
     let explicit_profile = chrome_profile.map(str::trim).filter(|s| !s.is_empty());
     let explicit_exe = chrome_exe.map(str::trim).filter(|s| !s.is_empty());
 
-    if matches!(url.scheme(), "https" | "http") && (explicit_profile.is_some() || explicit_exe.is_some()) {
-        if let Some(chrome) = resolve_chrome_binary(explicit_exe) {
-            let mut cmd = std::process::Command::new(chrome);
-            if let Some(profile) = explicit_profile {
-                cmd.arg(format!("--profile-directory={profile}"));
-            }
-            cmd.arg("--new-tab")
-                .arg(url.as_str())
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
-            if cmd.spawn().is_ok() {
-                return;
+    if matches!(url.scheme(), "https" | "http") {
+        let detected_profile = if explicit_profile.is_none() && explicit_exe.is_none() && is_chrome_default_browser() {
+            detect_signed_in_chrome_profile()
+        } else {
+            None
+        };
+        let chosen_profile = explicit_profile.or(detected_profile.as_deref());
+
+        if chosen_profile.is_some() || explicit_exe.is_some() {
+            if let Some(chrome) = resolve_chrome_binary(explicit_exe) {
+                let mut cmd = std::process::Command::new(chrome);
+                if let Some(profile) = chosen_profile {
+                    cmd.arg(format!("--profile-directory={profile}"));
+                }
+                cmd.arg("--new-tab")
+                    .arg(url.as_str())
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null());
+                if cmd.spawn().is_ok() {
+                    return;
+                }
             }
         }
     }

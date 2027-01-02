@@ -108,6 +108,7 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
       aiReady={aiReady}
       monidConfigured={monidConfigured}
       signature={signature}
+      followUpId={typeof params.followup === "string" ? params.followup : ""}
       prefill={{
         toEmail: typeof params.to === "string" ? params.to : "",
         toName: typeof params.name === "string" ? params.name : "",
