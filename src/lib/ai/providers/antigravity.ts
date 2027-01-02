@@ -126,7 +126,7 @@ export class AntigravityCliProvider extends BaseProvider {
         transcript,
       ].join("\n");
 
-      const args = ["-p", "--output-format", "json", "--sandbox", "--disable-slash-commands"];
+      const args = ["--output-format", "json", "--sandbox", "--disable-slash-commands"];
 
       if (call.model.trim()) {
         args.push("--model", call.model.trim());
@@ -140,10 +140,21 @@ export class AntigravityCliProvider extends BaseProvider {
         args.push("--json-schema", schemaPath);
       }
 
-      const { stdout, stderr, code } = await runAgyProcess(binary, args, prompt, call.signal);
+      // `agy`'s `-p`/`--print` flag takes the prompt as its argument (`--print=<prompt>`).
+      // Passing `--print=...` with `shell: false` avoids flag-value ambiguity (`-p --output-format`)
+      // and stays well within Windows' 32,767-char CreateProcess limit; oversized prompts go via stdin.
+      let stdinPayload: string | null = null;
+      if (prompt.length <= 24_000) {
+        args.push(`--print=${prompt}`);
+      } else {
+        args.push("--print=Follow the full prompt provided on standard input.");
+        stdinPayload = prompt;
+      }
+
+      const { stdout, stderr, code } = await runAgyProcess(binary, args, stdinPayload, call.signal);
       const combined = `${stderr}\n${stdout}`.trim();
 
-      if (/please sign in|not logged in|unauthorized|run `agy login`/i.test(combined)) {
+      if (/authentication required|please sign in|not logged in|unauthorized|run `agy login`/i.test(combined)) {
         throw AiError.config("Antigravity CLI (`agy`) is not signed in. Run `agy login` in your terminal first.");
       }
 
@@ -216,9 +227,23 @@ function runAgyProcess(
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       if (stdout.length < 512_000) stdout += chunk;
+      if (/authentication required\./i.test(stdout)) {
+        try {
+          child.kill();
+        } catch {
+          // Ignore
+        }
+      }
     });
     child.stderr.on("data", (chunk: string) => {
       if (stderr.length < 128_000) stderr += chunk;
+      if (/authentication required\./i.test(stderr)) {
+        try {
+          child.kill();
+        } catch {
+          // Ignore
+        }
+      }
     });
 
     child.on("error", (err) => {
