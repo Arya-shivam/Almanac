@@ -7,6 +7,7 @@ import { AiError } from "./errors";
 import { providerOption } from "./provider-options";
 import type { AIProvider } from "./provider";
 import { AnthropicProvider } from "./providers/anthropic";
+import { AntigravityCliProvider } from "./providers/antigravity";
 import { CodexCliProvider } from "./providers/codex";
 import { LocalProvider } from "./providers/local";
 import { LmStudioProvider } from "./providers/lmstudio";
@@ -33,6 +34,8 @@ export function createProvider(config: AiConfig): AIProvider {
       return new LmStudioProvider(baseUrl, apiKey, model, timeoutMs);
     case AiProvider.CODEX:
       return new CodexCliProvider(baseUrl, model, timeoutMs);
+    case AiProvider.ANTIGRAVITY:
+      return new AntigravityCliProvider(baseUrl, model, timeoutMs);
   }
 }
 

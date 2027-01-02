@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import type { DailyChecklistCategory, DailyChecklistSnapshot, MilestoneCadence } from "@/lib/daily-checklist";
 import {
   addChecklistItemAction,
+  applyChecklistTemplateAction,
   removeChecklistItemAction,
   restartSprintAction,
   setMilestoneChecklistCountAction,
@@ -308,33 +309,55 @@ export function DailyChecklistCard({
     });
   };
 
+  const handleApplyTemplate = (template: "job_search" | "go_backend") => {
+    startBusy(async () => {
+      const res = toastResult(await applyChecklistTemplateAction({ template, dayKey: snap.dayKey }));
+      if (res.ok && res.data) {
+        setSnap(res.data);
+        router.refresh();
+      }
+    });
+  };
+
+  const isEmpty =
+    snap.dailyItems.length === 0 && snap.weeklyItems.length === 0 && snap.milestoneItems.length === 0;
+  const hasGoFocus = snap.dailyItems.some((i) => /\bgo\b/i.test(i.title));
+
   return (
     <section
       aria-labelledby="panel-daily-checklist"
       className="neu-tray flex min-w-0 flex-col gap-3.5 rounded-2xl border border-separator-border bg-background-secondary-default p-5"
     >
-      {/* Header: Title + 90-Day Job Sprint / 365-Day Mastery + Streak + Calendar Toggle */}
+      {/* Header: Title + Sprint + Streak + Calendar Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <RiTargetLine className="size-5 shrink-0 text-text-accent" aria-hidden />
           <h2 id="panel-daily-checklist" className="text-headline-medium text-text-primary">
             Daily checklist
           </h2>
-          <Chip variant="caption" color="blue">
-            Day {snap.sprintDay}/{snap.sprintDays}
-          </Chip>
-          <Chip variant="caption" color="purple">
-            {snap.masteryDay}/{snap.masteryDays}d Go
-          </Chip>
-          <Chip variant="caption" color={snap.streakDays > 0 ? "lime" : "soft"}>
-            <span className="inline-flex items-center gap-1">
-              <RiFireFill className="size-3" aria-hidden />
-              {snap.streakDays}d streak
-            </span>
-          </Chip>
-          <Chip variant="caption" color={allActiveDone ? "lime" : "neutral"}>
-            {activeHours}/{snap.totalHours} hrs
-          </Chip>
+          {!isEmpty && (
+            <>
+              <Chip variant="caption" color="blue">
+                Day {snap.sprintDay}/{snap.sprintDays}
+              </Chip>
+              {hasGoFocus && (
+                <Chip variant="caption" color="purple">
+                  {snap.masteryDay}/{snap.masteryDays}d Go
+                </Chip>
+              )}
+              <Chip variant="caption" color={snap.streakDays > 0 ? "lime" : "soft"}>
+                <span className="inline-flex items-center gap-1">
+                  <RiFireFill className="size-3" aria-hidden />
+                  {snap.streakDays}d streak
+                </span>
+              </Chip>
+              {snap.totalHours > 0 && (
+                <Chip variant="caption" color={allActiveDone ? "lime" : "neutral"}>
+                  {activeHours}/{snap.totalHours} hrs
+                </Chip>
+              )}
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -540,88 +563,135 @@ export function DailyChecklistCard({
         </div>
       )}
 
-      {/* Daily Progress Bar */}
-      <ProgressBar
-        aria-label="Daily checklist completion"
-        value={activePct}
-        showValueLabel={false}
-        size="sm"
-      />
-
-      {/* Daily Blocks Grid (5 merged non-overlapping blocks · 7.5 hrs/day) */}
-      <ul className={cx("grid gap-2", compact ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 md:grid-cols-2")}>
-        {activeDailyItems.map((item) => {
-          const meta = CATEGORY_META[item.category] ?? CATEGORY_META.custom;
-          const Icon = meta.icon;
-          return (
-            <li
-              key={item.id}
-              className={cx(
-                "neu-card flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 transition-colors",
-                item.done
-                  ? "border-lime-500/35 bg-background-primary-default/75"
-                  : "border-border-button-default bg-background-primary-default hover:border-border-button-hover",
-              )}
+      {/* Empty state for new users — build your own goals or pick an optional template */}
+      {isEmpty && !editing ? (
+        <div className="neu-card flex flex-col gap-3 rounded-xl border border-dashed border-separator-border bg-background-primary-default/70 p-4">
+          <div>
+            <p className="text-body-2-medium text-text-primary">Set your own daily &amp; weekly goals</p>
+            <p className="mt-0.5 text-caption-1-regular text-text-secondary">
+              Track your daily study blocks, interview prep, or project hours — your streak and monthly calendar update automatically.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-background-button-primary-default px-3 py-1.5 text-caption-1-semibold text-white transition-colors hover:bg-background-button-primary-hover"
             >
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <Checkbox
-                  size="sm"
-                  isSelected={item.done}
-                  isDisabled={busy}
-                  onChange={(checked) => toggleDaily(item.id, checked)}
-                  aria-label={`Mark ${item.targetLabel} ${item.title} ${item.done ? "incomplete" : "complete"}`}
-                >
-                  <span className="flex min-w-0 items-start gap-2">
-                    <Icon
-                      className={cx(
-                        "mt-0.5 size-4 shrink-0",
-                        item.done ? "text-text-tertiary" : "text-foreground-icon-secondary",
-                      )}
-                      aria-hidden
-                    />
-                    <span className="flex min-w-0 flex-col">
-                      <span
-                        className={cx(
-                          "truncate text-body-2-medium",
-                          item.done ? "text-text-tertiary line-through" : "text-text-primary",
-                        )}
-                      >
-                        {item.title}
-                      </span>
-                      {item.subtitle && (
-                        <span className="truncate text-[11px] text-text-tertiary">{item.subtitle}</span>
-                      )}
-                    </span>
-                  </span>
-                </Checkbox>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Chip variant="caption" color={item.done ? "lime" : meta.chipColor}>
-                  {item.done ? (
-                    <span className="inline-flex items-center gap-0.5">
-                      <RiCheckLine className="size-3" aria-hidden />
-                      {item.targetLabel}
-                    </span>
-                  ) : (
-                    item.targetLabel
-                  )}
-                </Chip>
-                {editing && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleRemove("daily", item.id)}
-                    aria-label={`Remove ${item.title}`}
-                    className="grid size-6 place-items-center rounded-md text-text-tertiary hover:bg-background-secondary-hover hover:text-text-error-primary"
+              Create your first goal
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleApplyTemplate("job_search")}
+              className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-primary-default px-2.5 py-1.5 text-caption-1-medium text-text-secondary hover:border-border-button-hover hover:text-text-primary"
+            >
+              Load Job Search starter
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleApplyTemplate("go_backend")}
+              className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-primary-default px-2.5 py-1.5 text-caption-1-medium text-text-secondary hover:border-border-button-hover hover:text-text-primary"
+            >
+              Load Backend + DSA starter
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Daily Progress Bar */}
+          {snap.totalDailyCount > 0 && (
+            <ProgressBar
+              aria-label="Daily checklist completion"
+              value={activePct}
+              showValueLabel={false}
+              size="sm"
+            />
+          )}
+
+          {/* Daily Blocks Grid */}
+          {activeDailyItems.length > 0 && (
+            <ul className={cx("grid gap-2", compact ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 md:grid-cols-2")}>
+              {activeDailyItems.map((item) => {
+                const meta = CATEGORY_META[item.category] ?? CATEGORY_META.custom;
+                const Icon = meta.icon;
+                return (
+                  <li
+                    key={item.id}
+                    className={cx(
+                      "neu-card flex min-w-0 items-center justify-between gap-2.5 overflow-hidden rounded-xl border px-3.5 py-2.5 transition-colors",
+                      item.done
+                        ? "border-lime-500/35 bg-background-primary-default/75"
+                        : "border-border-button-default bg-background-primary-default hover:border-border-button-hover",
+                    )}
                   >
-                    <RiDeleteBinLine className="size-3.5" aria-hidden />
-                  </button>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
+                      <Checkbox
+                        size="sm"
+                        className="min-w-0 flex-1 overflow-hidden [&>span]:min-w-0 [&>span]:flex-1 [&>span]:overflow-hidden"
+                        isSelected={item.done}
+                        isDisabled={busy}
+                        onChange={(checked) => toggleDaily(item.id, checked)}
+                        aria-label={`Mark ${item.targetLabel} ${item.title} ${item.done ? "incomplete" : "complete"}`}
+                      >
+                        <span className="flex min-w-0 flex-1 items-start gap-2 overflow-hidden">
+                          <Icon
+                            className={cx(
+                              "mt-0.5 size-4 shrink-0",
+                              item.done ? "text-text-tertiary" : "text-foreground-icon-secondary",
+                            )}
+                            aria-hidden
+                          />
+                          <span className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                            <span
+                              title={item.title}
+                              className={cx(
+                                "truncate text-body-2-medium",
+                                item.done ? "text-text-tertiary line-through" : "text-text-primary",
+                              )}
+                            >
+                              {item.title}
+                            </span>
+                            {item.subtitle && (
+                              <span title={item.subtitle} className="truncate text-[11px] text-text-tertiary">
+                                {item.subtitle}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                      </Checkbox>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Chip variant="caption" color={item.done ? "lime" : meta.chipColor}>
+                        {item.done ? (
+                          <span className="inline-flex items-center gap-0.5">
+                            <RiCheckLine className="size-3" aria-hidden />
+                            {item.targetLabel}
+                          </span>
+                        ) : (
+                          item.targetLabel
+                        )}
+                      </Chip>
+                      {editing && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRemove("daily", item.id)}
+                          aria-label={`Remove ${item.title}`}
+                          className="grid size-6 place-items-center rounded-md text-text-tertiary hover:bg-background-secondary-hover hover:text-text-error-primary"
+                        >
+                          <RiDeleteBinLine className="size-3.5" aria-hidden />
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
 
       {/* Weekly Targets Strip (OA practices, Mock interviews, Go source dive, Write learnings, Sunday review) */}
       {snap.weeklyItems.length > 0 && (

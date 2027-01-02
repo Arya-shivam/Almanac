@@ -10,8 +10,6 @@ import { loadOutreachLinkExtras } from "@/lib/outreach/drip-engine";
 import { outreachSignature } from "@/lib/outreach/email-format";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
-import { userTimeZone } from "@/lib/time-zone";
-import { loadXDrafterStats } from "@/lib/x-drafter-stats";
 
 import { OutreachScreen } from "./outreach-screen";
 import { OutreachOverview, OverviewSkeleton } from "../overviews";
@@ -19,8 +17,7 @@ import { OutreachOverview, OverviewSkeleton } from "../overviews";
 export const metadata: Metadata = { title: "Cold email" };
 
 export default async function OutreachPage({ searchParams }: PageProps<"/outreach">) {
-  const timeZone = await userTimeZone();
-  const [params, records, bookmarks, accounts, aiReady, jobConfig, profile, xDrafterStats] = await Promise.all([
+  const [params, records, bookmarks, accounts, aiReady, jobConfig, profile] = await Promise.all([
     searchParams,
     prisma.coldEmail.findMany({
       orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
@@ -54,7 +51,6 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
     isAiConfigured(),
     loadJobSearchConfig().catch(() => null),
     loadProfile(),
-    loadXDrafterStats(timeZone).catch(() => null),
   ]);
 
   const signature = outreachSignature(profile, await loadOutreachLinkExtras(profile));
@@ -112,7 +108,6 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
       aiReady={aiReady}
       monidConfigured={monidConfigured}
       signature={signature}
-      xDrafterStats={xDrafterStats}
       prefill={{
         toEmail: typeof params.to === "string" ? params.to : "",
         toName: typeof params.name === "string" ? params.name : "",

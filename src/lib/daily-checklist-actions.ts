@@ -6,7 +6,9 @@ import { z } from "zod";
 import { action } from "@/lib/action";
 import {
   buildChecklistSnapshot,
+  defaultDailyChecklistStore,
   isoWeekKeyFromDayKey,
+  jobSearchTemplateStore,
   loadDailyChecklistStore,
   localDayKey,
   monthKeyFromDayKey,
@@ -167,6 +169,24 @@ export const restartSprintAction = action(
     const saved = await saveDailyChecklistStore(store, todayKey);
     refresh();
     toast("Sprint start reset to Day 1.");
+    return buildChecklistSnapshot(saved, todayKey);
+  },
+);
+
+
+export const applyChecklistTemplateAction = action(
+  z.strictObject({
+    template: z.enum(["job_search", "go_backend"]),
+    dayKey: dayKeySchema,
+  }),
+  async ({ template, dayKey }, { toast }) => {
+    const tz = await userTimeZone();
+    const todayKey = dayKey ?? localDayKey(new Date(), tz);
+    const nextStore =
+      template === "go_backend" ? defaultDailyChecklistStore(todayKey) : jobSearchTemplateStore(todayKey);
+    const saved = await saveDailyChecklistStore(nextStore, todayKey);
+    refresh();
+    toast(template === "go_backend" ? "Loaded Go + Backend Sprint template." : "Loaded Job Search Sprint template.");
     return buildChecklistSnapshot(saved, todayKey);
   },
 );

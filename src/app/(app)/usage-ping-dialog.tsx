@@ -62,15 +62,7 @@ export function UsagePingDialog({ host }: { host: string }) {
                 <li>What it keeps is deleted after a year.</li>
               </ul>
               <p>
-                Nothing is sent unless you choose Send usage ping. You can change your mind in Settings → About, or with DOSSIER_TELEMETRY on the
-                server. To have what was kept deleted, send the install ID to{" "}
-                <a href="mailto:dossier.app@pm.me" className={LINK}>
-                  dossier.app@pm.me
-                </a>
-                .{" "}
-                <a href={USAGE_PING_PRIVACY_URL} target="_blank" rel="noopener noreferrer" className={LINK}>
-                  More in Privacy <span className="sr-only">(opens in a new tab)</span>
-                </a>
+                Nothing is sent unless you choose Send usage ping. You can change your mind anytime in Settings → About.
               </p>
             </div>
           </Dialog.Description>

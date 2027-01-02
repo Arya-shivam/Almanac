@@ -308,6 +308,8 @@ enum AiProvider {
   LMSTUDIO
   /// Local Codex CLI using the user's signed-in Codex profile.
   CODEX
+  /// Local Antigravity CLI (`agy`) using the user's signed-in Google Antigravity account.
+  ANTIGRAVITY
 }
 
 enum Creativity {

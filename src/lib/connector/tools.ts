@@ -140,18 +140,18 @@ async function resolvePosting(source: PostingSource): Promise<ResolvedPosting | 
 export function createDossierServer(origin: string): McpServer {
   const linkTo = (path: string) => `${origin}${path}`;
   const server = new McpServer(
-    { name: "dossier", title: "Dossier", version: appVersion },
+    { name: "almanac", title: "Almanac", version: appVersion },
     {
       instructions:
-        "Dossier is the user's own job search app: one profile, tailored resumes and cover letters, and every application tracked. " +
+        "Almanac is the user's own job search app: one profile, tailored resumes and cover letters, and every application tracked. " +
         "Search jobs with search_jobs (in the profile's city and country unless the user says otherwise), " +
         "and when the user wants to know which fit best, score them against the profile and save the scores with save_job_scores. " +
         "Save public X hiring-post snapshots with save_posting and read the saved shortlist with list_opportunities. " +
-        "Discovery happens outside Dossier; saving never fetches the source or applies for a role. Draft only the opportunities the user selects. " +
+        "Discovery happens outside Almanac; saving never fetches the source or applies for a role. Draft only the opportunities the user selects. " +
         "To draft an application, you write it yourself: call get_profile and get_posting, write a tailored resume and cover letter " +
         "from facts in the profile only (never invent experience, employers, numbers or degrees; say what's missing instead), " +
         "show the user a short summary, then save it with save_application. Read or update applications with the other tools. " +
-        "Nothing is ever sent for the user: drafts wait in Dossier for them to review and download as PDFs.",
+        "Nothing is ever sent for the user: drafts wait in Almanac for them to review and download as PDFs.",
     },
   );
 

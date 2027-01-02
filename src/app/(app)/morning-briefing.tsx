@@ -361,7 +361,17 @@ export function SignalsDigestRail({ data }: { data: MorningBriefingData }) {
         href="/signals"
       >
         {bookmarks.nudges.length === 0 ? (
-          <p className="text-body-2-regular text-text-secondary">{bookmarks.summary}</p>
+          bookmarks.unreadCount === 0 &&
+          /field theory|connect x|sync x bookmarks/i.test(bookmarks.summary) ? (
+            <p className="text-body-2-regular text-text-secondary">
+              No X account connected.{" "}
+              <Link href="/settings?section=github" className="font-medium text-text-accent hover:underline">
+                Connect
+              </Link>
+            </p>
+          ) : (
+            <p className="text-body-2-regular text-text-secondary">{bookmarks.summary}</p>
+          )
         ) : (
           <ul className="divide-y divide-separator-border">
             {bookmarks.nudges.slice(0, 3).map((n) => (

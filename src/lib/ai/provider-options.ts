@@ -29,7 +29,7 @@ export const PROVIDER_OPTIONS: readonly {
     defaultUrl: "http://localhost:11434",
     urlPlaceholder: "http://localhost:11434",
     urlHint:
-      "Dossier in Docker? There, localhost is Dossier's own container: use http://host.docker.internal:11434 for Ollama on this computer, or http://ollama:11434 for the Compose service.",
+      "Almanac in Docker? There, localhost is Almanac's own container: use http://host.docker.internal:11434 for Ollama on this computer, or http://ollama:11434 for the Compose service.",
     defaultModel: "",
     apiKey: null,
   },
@@ -44,7 +44,7 @@ export const PROVIDER_OPTIONS: readonly {
     defaultUrl: "http://host.docker.internal:1234",
     urlPlaceholder: "http://host.docker.internal:1234",
     urlHint:
-      "That's LM Studio on the computer Dossier's Docker runs on; without Docker, use http://localhost:1234. Can't connect? Start the server in LM Studio's Developer tab, and turn on Serve on Local Network there.",
+      "That's LM Studio on the computer Almanac's Docker runs on; without Docker, use http://localhost:1234. Can't connect? Start the server in LM Studio's Developer tab, and turn on Serve on Local Network there.",
     defaultModel: "",
     apiKey: { label: "API token", hint: "Only needed if you've turned on authentication in LM Studio's server settings." },
   },
@@ -95,6 +95,19 @@ export const PROVIDER_OPTIONS: readonly {
     urlPlaceholder: "C:\\Users\\you\\.codex",
     urlHint: "Pick which local Codex CLI profile (`CODEX_HOME`) to run with.",
     defaultModel: "gpt-6-luna",
+    apiKey: null,
+  },
+  {
+    value: AiProvider.ANTIGRAVITY,
+    name: "Antigravity CLI",
+    vendor: null,
+    description: "Uses your signed-in local Google Antigravity CLI (`agy`) via headless `agy -p`.",
+    tag: "Local CLI · Antigravity account · no API key",
+    local: true,
+    defaultUrl: "",
+    urlPlaceholder: "Auto-detected (agy on PATH)",
+    urlHint: "Leave blank to auto-detect `agy`, or enter the full path to `agy.exe` / `agy`.",
+    defaultModel: "gemini-2.5-pro",
     apiKey: null,
   },
 ];

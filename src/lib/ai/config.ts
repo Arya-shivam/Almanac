@@ -29,6 +29,7 @@ export const PROVIDER_DEFAULTS: Record<AiProvider, { baseUrl: string; model: str
   // As generous as a local model, and loading one can take a while too.
   [AiProvider.LMSTUDIO]: { baseUrl: "http://host.docker.internal:1234", model: null, timeoutSeconds: 300 },
   [AiProvider.CODEX]: { baseUrl: "", model: "gpt-6-luna", timeoutSeconds: 180 },
+  [AiProvider.ANTIGRAVITY]: { baseUrl: "", model: "gemini-2.5-pro", timeoutSeconds: 180 },
 };
 
 const FROM_ENV: Record<NonNullable<Env["DOSSIER_AI_PROVIDER"]>, AiProvider> = {
@@ -38,6 +39,7 @@ const FROM_ENV: Record<NonNullable<Env["DOSSIER_AI_PROVIDER"]>, AiProvider> = {
   mistral: AiProvider.MISTRAL,
   lmstudio: AiProvider.LMSTUDIO,
   codex: AiProvider.CODEX,
+  antigravity: AiProvider.ANTIGRAVITY,
 };
 
 type SavedSettings = {

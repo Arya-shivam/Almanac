@@ -16,7 +16,6 @@ import { dayPeriod, hourIn } from "@/lib/greeting";
 import { loadProfileName } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
-import { loadXDrafterStats } from "@/lib/x-drafter-stats";
 
 import { Dashboard } from "./dashboard";
 import { CalendarSkeleton, DashboardCalendar } from "./dashboard-calendar";
@@ -36,7 +35,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   ]);
   const now = new Date();
   const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name, briefing, dailyChecklist, chromeTabs, followUpDrafts, interviewPacks, weekendPicks, dismissedNeedsYou, dismissedPrepPacks, xDrafterStats] =
+  const [figures, name, briefing, dailyChecklist, chromeTabs, followUpDrafts, interviewPacks, weekendPicks, dismissedNeedsYou, dismissedPrepPacks] =
     await Promise.all([
       loadDashboard({
         period: settings.dashboardPeriod,
@@ -53,7 +52,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       loadWeekendArsenalPicks(3).catch(() => []),
       loadDismissedKeys("needs_you"),
       loadDismissedKeys("prep_packs"),
-      loadXDrafterStats(timeZone, now).catch(() => null),
     ]);
 
   const visibleInterviewPacks = interviewPacks.filter((p) => !dismissedPrepPacks.has(p.applicationId));
@@ -67,7 +65,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       empty={figures.total === 0}
       briefing={briefing}
       dailyChecklist={dailyChecklist}
-      xDrafterStats={xDrafterStats}
       staleJobTabs={chromeTabs?.staleJobTabs ?? []}
       followUpDrafts={followUpDrafts}
       interviewPacks={visibleInterviewPacks}

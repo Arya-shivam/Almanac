@@ -67,13 +67,21 @@ export function GitHubDeviceConnect({ installUrl }: { installUrl?: string }) {
     };
   }, [attempt, router]);
 
+  function openGitHubDevicePage() {
+    window.open("https://github.com/login/device", "_blank");
+  }
+
   async function start() {
     setError("");
     setConnected("");
     setCopied(false);
     setStarting(true);
     try {
-      setAttempt(await githubAuth<Attempt>({ action: "start", area }));
+      const next = await githubAuth<Attempt>({ action: "start", area });
+      setAttempt(next);
+      // Copy code automatically and open GitHub in the user's default signed-in browser.
+      void navigator.clipboard.writeText(next.code).then(() => setCopied(true)).catch(() => setCopied(false));
+      openGitHubDevicePage();
     } catch {
       setError("Could not start GitHub sign-in. Try again.");
     } finally {
@@ -97,9 +105,9 @@ export function GitHubDeviceConnect({ installUrl }: { installUrl?: string }) {
             <Button variant="secondary" size="sm" onClick={() => {
               void navigator.clipboard.writeText(attempt.code).then(() => setCopied(true)).catch(() => setCopied(false));
             }}>{copied ? "Copied" : "Copy code"}</Button>
-            <a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer" className={buttonClassName("primary", "sm")}>
+            <Button variant="primary" size="sm" onClick={openGitHubDevicePage}>
               Open GitHub
-            </a>
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => cancel(attempt)}>Cancel</Button>
           </div>
         </>

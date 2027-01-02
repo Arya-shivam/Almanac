@@ -14,7 +14,6 @@ import { DailyChecklistCard } from "@/components/daily-checklist-card";
 import { PAGE_CONTAINER_CLASS, PageBar } from "@/components/page-header";
 import { PageBarIcon } from "@/components/page-bar-icon";
 import { StatusDot } from "@/components/ui/status-dot";
-import { XDrafterStrip } from "@/components/x-drafter-strip";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import type { FollowUpDraft, InterviewPrepPack } from "@/lib/automation/career-autopilot";
 import type { WeekendPick } from "@/lib/automation/tools-arsenal";
@@ -24,7 +23,6 @@ import type { DailyChecklistSnapshot } from "@/lib/daily-checklist";
 import { DEFAULT_QUIET_DAYS, type DashboardFigures } from "@/lib/dashboard";
 import type { DayPeriod } from "@/lib/greeting";
 import { STATUSES } from "@/lib/status";
-import type { XDrafterTodayStats } from "@/lib/x-drafter-stats";
 import { cx } from "@/utils/cx";
 
 import {
@@ -91,7 +89,6 @@ export function Dashboard({
   empty,
   briefing,
   dailyChecklist,
-  xDrafterStats,
   staleJobTabs = [],
   followUpDrafts = [],
   interviewPacks = [],
@@ -111,8 +108,6 @@ export function Dashboard({
   briefing?: MorningBriefingData;
   /** Daily 90-day sprint checklist + weekly OA/mock targets. */
   dailyChecklist?: DailyChecklistSnapshot | null;
-  /** Today's X Post Drafter activity counters synced from the Chrome extension. */
-  xDrafterStats?: XDrafterTodayStats | null;
   /** Open job-related Chrome tabs sitting >= 4 hours without applying. */
   staleJobTabs?: OpenChromeTab[];
   /** Pre-drafted follow-up emails for quiet applications and due cold outreach. */
@@ -170,9 +165,6 @@ export function Dashboard({
 
           {/* 4 Color-Coded BoardUI Tactile KPI Stat Cards */}
           <TodayKpis figures={figures} briefing={briefing} />
-
-          {/* Compact X Replies Today activity strip synced from the Chrome extension */}
-          {xDrafterStats && <XDrafterStrip stats={xDrafterStats} />}
 
           {/* 80/20 Command Grid: Core Action + Focus Split on left, Segregated Signals + Calendar on right */}
           <div

@@ -86,8 +86,7 @@ pub fn run() {
                 .config
                 .chrome_profile
                 .clone()
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| "Default".to_string());
+                .filter(|s| !s.trim().is_empty());
             let nw_chrome_exe = nav_chrome_exe.clone();
             let nw_chrome_profile = nav_chrome_profile.clone();
             let window_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -96,10 +95,10 @@ pub fn run() {
                 .min_inner_size(960.0, 640.0)
                 .center()
                 .on_navigation(move |url| {
-                    handle_navigation(&nav_handle, url, app_port, nav_chrome_exe.as_deref(), &nav_chrome_profile)
+                    handle_navigation(&nav_handle, url, app_port, nav_chrome_exe.as_deref(), nav_chrome_profile.as_deref())
                 })
                 .on_new_window(move |url, _features| {
-                    handle_new_window(&new_win_handle, &url, app_port, nw_chrome_exe.as_deref(), &nw_chrome_profile)
+                    handle_new_window(&new_win_handle, &url, app_port, nw_chrome_exe.as_deref(), nw_chrome_profile.as_deref())
                 });
             // No Windows title bar: the page draws its own controls, and `shadow` keeps
             // Windows 11's rounded corners. macOS and Linux keep their native frame.
@@ -373,19 +372,26 @@ fn resolve_chrome_binary(custom_exe: Option<&str>) -> Option<std::path::PathBuf>
     }
 }
 
-/// Opens an external URL in Chrome's primary profile (`Default` or configured override)
-/// for http(s) URLs, falling back to the OS default opener for mailto or if Chrome is absent.
+/// Opens an external URL in the user's OS default browser (preserving their
+/// already-running, signed-in browser window and active profile).
+/// Only launches Chrome with `--profile-directory=...` when the user explicitly
+/// configured a custom `chrome_profile` or `chrome_executable` override.
 fn open_external_url<R: Runtime>(
     app: &AppHandle<R>,
     url: &Url,
     chrome_exe: Option<&str>,
-    chrome_profile: &str,
+    chrome_profile: Option<&str>,
 ) {
-    if matches!(url.scheme(), "https" | "http") {
-        if let Some(chrome) = resolve_chrome_binary(chrome_exe) {
+    let explicit_profile = chrome_profile.map(str::trim).filter(|s| !s.is_empty());
+    let explicit_exe = chrome_exe.map(str::trim).filter(|s| !s.is_empty());
+
+    if matches!(url.scheme(), "https" | "http") && (explicit_profile.is_some() || explicit_exe.is_some()) {
+        if let Some(chrome) = resolve_chrome_binary(explicit_exe) {
             let mut cmd = std::process::Command::new(chrome);
-            cmd.arg(format!("--profile-directory={chrome_profile}"))
-                .arg("--new-tab")
+            if let Some(profile) = explicit_profile {
+                cmd.arg(format!("--profile-directory={profile}"));
+            }
+            cmd.arg("--new-tab")
                 .arg(url.as_str())
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
@@ -399,13 +405,13 @@ fn open_external_url<R: Runtime>(
 }
 
 /// Allows splash assets and our own loopback port inside WebView; routes every
-/// external http(s) and mailto URL (OAuth consent, job postings, LinkedIn) to the primary browser profile.
+/// external http(s) and mailto URL (OAuth consent, job postings, GitHub) to the default browser.
 fn handle_navigation<R: Runtime>(
     app: &AppHandle<R>,
     url: &Url,
     app_port: u16,
     chrome_exe: Option<&str>,
-    chrome_profile: &str,
+    chrome_profile: Option<&str>,
 ) -> bool {
     if is_internal_url(url, app_port) {
         return true;
@@ -418,14 +424,14 @@ fn handle_navigation<R: Runtime>(
 }
 
 /// Intercepts `target="_blank"` / `window.open()` requests in WebView2/WKWebView:
-/// external http(s)/mailto links always open in Chrome's primary profile outside Almanac
-/// instead of spawning a secondary in-app WebView popup or opening in a random Chrome profile.
+/// external http(s)/mailto links always open in the user's default browser outside Almanac
+/// instead of spawning a secondary in-app WebView popup or a blank Chrome profile.
 fn handle_new_window<R: Runtime>(
     app: &AppHandle<R>,
     url: &Url,
     app_port: u16,
     chrome_exe: Option<&str>,
-    chrome_profile: &str,
+    chrome_profile: Option<&str>,
 ) -> NewWindowResponse<R> {
     if is_internal_url(url, app_port) {
         if let Some(window) = app.get_webview_window("main") {

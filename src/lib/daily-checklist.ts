@@ -198,6 +198,20 @@ function shortWeekdayLabel(dayKey: string): string {
   return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(dt).slice(0, 2);
 }
 
+export function emptyDailyChecklistStore(todayKey: string): DailyChecklistStore {
+  return {
+    sprintStartDate: todayKey,
+    sprintDays: 90,
+    masteryDays: 365,
+    dailyItems: [],
+    weeklyItems: [],
+    milestoneItems: [],
+    dailyLogs: {},
+    weeklyLogs: {},
+    milestoneLogs: {},
+  };
+}
+
 export function defaultDailyChecklistStore(todayKey: string): DailyChecklistStore {
   return {
     sprintStartDate: todayKey,
@@ -206,6 +220,29 @@ export function defaultDailyChecklistStore(todayKey: string): DailyChecklistStor
     dailyItems: DEFAULT_DAILY_ITEMS.map((i) => ({ ...i })),
     weeklyItems: DEFAULT_WEEKLY_ITEMS.map((i) => ({ ...i })),
     milestoneItems: DEFAULT_MILESTONE_ITEMS.map((i) => ({ ...i })),
+    dailyLogs: {},
+    weeklyLogs: {},
+    milestoneLogs: {},
+  };
+}
+
+export function jobSearchTemplateStore(todayKey: string): DailyChecklistStore {
+  return {
+    sprintStartDate: todayKey,
+    sprintDays: 90,
+    masteryDays: 365,
+    dailyItems: [
+      { id: "job-applications", title: "Job applications & outreach", targetLabel: "1 hr", hours: 1, category: "jobs" },
+      { id: "interview-prep", title: "Interview / coding practice", targetLabel: "1 hr", hours: 1, category: "dsa" },
+      { id: "project-work", title: "Portfolio / project building", targetLabel: "1 hr", hours: 1, category: "project" },
+    ],
+    weeklyItems: [
+      { id: "mock-interviews", title: "Mock interviews", targetCount: 1 },
+      { id: "weekly-review", title: "Weekly progress review", targetCount: 1 },
+    ],
+    milestoneItems: [
+      { id: "ship-project", title: "Ship & deploy 1 project", cadence: "monthly", targetCount: 1 },
+    ],
     dailyLogs: {},
     weeklyLogs: {},
     milestoneLogs: {},
@@ -336,22 +373,13 @@ export async function loadDailyChecklistStore(todayKey: string): Promise<DailyCh
     .findUnique({ where: { key: DAILY_CHECKLIST_SETTING_KEY }, select: { value: true } })
     .catch(() => null);
   if (!row?.value) {
-    return defaultDailyChecklistStore(todayKey);
+    return emptyDailyChecklistStore(todayKey);
   }
   try {
     const parsed = JSON.parse(row.value) as Partial<DailyChecklistStore>;
-    const dailyItems =
-      Array.isArray(parsed.dailyItems) && parsed.dailyItems.length > 0
-        ? parsed.dailyItems
-        : DEFAULT_DAILY_ITEMS.map((i) => ({ ...i }));
-    const weeklyItems =
-      Array.isArray(parsed.weeklyItems) && parsed.weeklyItems.length > 0
-        ? parsed.weeklyItems
-        : DEFAULT_WEEKLY_ITEMS.map((i) => ({ ...i }));
-    const milestoneItems =
-      Array.isArray(parsed.milestoneItems) && parsed.milestoneItems.length > 0
-        ? parsed.milestoneItems
-        : DEFAULT_MILESTONE_ITEMS.map((i) => ({ ...i }));
+    const dailyItems = Array.isArray(parsed.dailyItems) ? parsed.dailyItems : [];
+    const weeklyItems = Array.isArray(parsed.weeklyItems) ? parsed.weeklyItems : [];
+    const milestoneItems = Array.isArray(parsed.milestoneItems) ? parsed.milestoneItems : [];
     return {
       sprintStartDate:
         typeof parsed.sprintStartDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.sprintStartDate)
@@ -367,7 +395,7 @@ export async function loadDailyChecklistStore(todayKey: string): Promise<DailyCh
       milestoneLogs: parsed.milestoneLogs && typeof parsed.milestoneLogs === "object" ? parsed.milestoneLogs : {},
     };
   } catch {
-    return defaultDailyChecklistStore(todayKey);
+    return emptyDailyChecklistStore(todayKey);
   }
 }
 

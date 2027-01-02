@@ -60,6 +60,8 @@ export function AiProviderSection({
   const [modelList, setModelList] = useState<ModelList>({ loading: true });
   const option = providerOption(provider);
   const isCodex = provider === "CODEX";
+  const isAntigravity = provider === "ANTIGRAVITY";
+  const isCliProvider = isCodex || isAntigravity;
 
   const reloadModels = () => {
     setModelList({ loading: true });
@@ -209,7 +211,13 @@ export function AiProviderSection({
         ) : (
           <Input
             className="sm:col-span-2"
-            label={isCodex ? "Codex profile directory (`CODEX_HOME`)" : "Server address"}
+            label={
+              isCodex
+                ? "Codex profile directory (`CODEX_HOME`)"
+                : isAntigravity
+                  ? "Antigravity CLI path (optional)"
+                  : "Server address"
+            }
             inputClassName="font-mono text-control"
             value={baseUrl}
             placeholder={option.urlPlaceholder}
@@ -224,7 +232,7 @@ export function AiProviderSection({
               flush();
             }}
             hint={
-              !isCodex && urlLeft && baseUrl.trim() && !looksLikeUrl(baseUrl)
+              !isCliProvider && urlLeft && baseUrl.trim() && !looksLikeUrl(baseUrl)
                 ? "Start the address with http:// or https://."
                 : option.urlHint
             }
